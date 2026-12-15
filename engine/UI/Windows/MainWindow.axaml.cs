@@ -32,23 +32,23 @@ namespace Mesen.Windows
 	public class MainWindow : MesenWindow
 	{
 		// Opt-in integration test on the final texture, including camera math.
-		private int _previewCountdown = Environment.GetEnvironmentVariable("CT_DISPLAY_CHECK") switch {
+		private int _previewCountdown = Environment.GetEnvironmentVariable("M3D_DISPLAY_CHECK") switch {
 			"1" => 120, "2" => 240, "3" => 190, _ => -1
 		};
-		private readonly bool _house3D = Environment.GetEnvironmentVariable("CT_DIORAMA") == "1";
-		private readonly bool _hasHousePack = !string.IsNullOrEmpty(Environment.GetEnvironmentVariable("CT_PACK")) || Environment.GetEnvironmentVariable("CT_DIORAMA") == "1";
-		private bool _tour = File.Exists(Environment.GetEnvironmentVariable("CT_MOVIE"));
-		private bool _houseSized;
-		private bool _houseEnabled = true;
+		private readonly bool _pack3D = Environment.GetEnvironmentVariable("M3D_DIORAMA") == "1";
+		private readonly bool _hasPackPack = !string.IsNullOrEmpty(Environment.GetEnvironmentVariable("M3D_PACK")) || Environment.GetEnvironmentVariable("M3D_DIORAMA") == "1";
+		private bool _tour = File.Exists(Environment.GetEnvironmentVariable("M3D_MOVIE"));
+		private bool _packSized;
+		private bool _packEnabled = true;
 		private bool _comparisonKeyDown;
-		private bool _houseOrbit;
-		private volatile bool _houseVisible;
-		private readonly bool _testTour = Environment.GetEnvironmentVariable("CT_DISPLAY_CHECK") == "3";
-		private readonly bool _testFilm = Environment.GetEnvironmentVariable("CT_DISPLAY_CHECK") == "4";
-		private readonly bool _testCamera = Environment.GetEnvironmentVariable("CT_DISPLAY_CHECK") == "2";
-		private Point _houseDrag;
-		private double _houseYaw, _housePitch = 40.5, _houseWidth = 264;
-		private uint _houseSubject;
+		private bool _packOrbit;
+		private volatile bool _packVisible;
+		private readonly bool _testTour = Environment.GetEnvironmentVariable("M3D_DISPLAY_CHECK") == "3";
+		private readonly bool _testFilm = Environment.GetEnvironmentVariable("M3D_DISPLAY_CHECK") == "4";
+		private readonly bool _testCamera = Environment.GetEnvironmentVariable("M3D_DISPLAY_CHECK") == "2";
+		private Point _packDrag;
+		private double _packYaw, _packPitch = 40.5, _packWidth = 264;
+		private uint _packSubject;
 		private DispatcherTimer _timerBackgroundFlag = new DispatcherTimer();
 		private MainWindowViewModel _model = null!;
 
@@ -121,11 +121,11 @@ namespace Mesen.Windows
 
 			_rendererPanel = this.GetControl<Panel>("RendererPanel");
 			_rendererPanel.LayoutUpdated += RendererPanel_LayoutUpdated;
-			if(_house3D) {
-				AddHandler(InputElement.PointerPressedEvent, BeginHouseOrbit, RoutingStrategies.Tunnel, true);
-				AddHandler(InputElement.PointerMovedEvent, MoveHouseOrbit, RoutingStrategies.Tunnel, true);
-				AddHandler(InputElement.PointerReleasedEvent, FinishHouseOrbit, RoutingStrategies.Tunnel, true);
-				AddHandler(InputElement.PointerWheelChangedEvent, ZoomHouse, RoutingStrategies.Tunnel, true);
+			if(_pack3D) {
+				AddHandler(InputElement.PointerPressedEvent, BeginPackOrbit, RoutingStrategies.Tunnel, true);
+				AddHandler(InputElement.PointerMovedEvent, MovePackOrbit, RoutingStrategies.Tunnel, true);
+				AddHandler(InputElement.PointerReleasedEvent, FinishPackOrbit, RoutingStrategies.Tunnel, true);
+				AddHandler(InputElement.PointerWheelChangedEvent, ZoomPack, RoutingStrategies.Tunnel, true);
 			}
 
 			_renderer = this.GetControl<NativeRenderer>("Renderer");
@@ -365,9 +365,9 @@ namespace Mesen.Windows
 									_cmdLine?.ProcessPostLoadCommandSwitches(this);
 									_cmdLine = null;
 								}
-								if(_house3D && !_houseSized) {
-									_houseSized = true;
-									if(UInt32.TryParse(Environment.GetEnvironmentVariable("CT_VIEW"),out uint view)) SetHousePreset(view);
+								if(_pack3D && !_packSized) {
+									_packSized = true;
+									if(UInt32.TryParse(Environment.GetEnvironmentVariable("M3D_VIEW"),out uint view)) SetPackPreset(view);
 									if(WindowState == WindowState.Normal && Screens.ScreenFromWindow(this) is { } screen) {
 										var area = screen.WorkingArea;
 										double zoom = Math.Min(4, Math.Floor(Math.Min((area.Height-105)/224.0,(area.Width-40)/256.0)));
@@ -473,9 +473,9 @@ namespace Mesen.Windows
 
 				case ConsoleNotificationType.RefreshSoftwareRenderer:
 					SoftwareRendererFrame frame = Marshal.PtrToStructure<SoftwareRendererFrame>(e.Parameter);
-					if(_house3D) _houseVisible = frame.Frame.Width == 1024 && frame.Frame.Height == 896;
+					if(_pack3D) _packVisible = frame.Frame.Width == 1024 && frame.Frame.Height == 896;
 					_softwareRenderer.UpdateSoftwareRenderer(frame);
-					if(_house3D && TakeGatoVictory() != 0 && _previewCountdown <= 0) {
+					if(_pack3D && VictoryPath.Length > 0 && TakeVictory() != 0 && _previewCountdown <= 0) {
 						Dispatcher.UIThread.Post(PlayVictory);
 					}
 					if(_previewCountdown > 0) {
@@ -487,19 +487,19 @@ namespace Mesen.Windows
 								File.WriteAllText("display-tour.txt", $"{started},{RecordApi.MoviePlaying()},{EmuApi.IsPaused()}");
 							});
 						}
-						if(_houseVisible && _previewCountdown == 200) {
-							Dispatcher.UIThread.Post(() => AdjustHouseCamera(.20,.07,0));
+						if(_packVisible && _previewCountdown == 200) {
+							Dispatcher.UIThread.Post(() => AdjustPackCamera(.20,.07,0));
 						}
-						if(_houseVisible && _previewCountdown == 156) {
-							Dispatcher.UIThread.Post(() => AdjustHouseCamera(0,-.12,6));
+						if(_packVisible && _previewCountdown == 156) {
+							Dispatcher.UIThread.Post(() => AdjustPackCamera(0,-.12,6));
 						}
-						if(_testCamera && _houseVisible && _previewCountdown == 112) {
-							Dispatcher.UIThread.Post(() => SetHousePreset(0));
+						if(_testCamera && _packVisible && _previewCountdown == 112) {
+							Dispatcher.UIThread.Post(() => SetPackPreset(0));
 						}
-						if(_hasHousePack && (_previewCountdown == 90 || _previewCountdown == 50)) {
-							SelectHouseRenderer(_previewCountdown == 90 ? Key.D2 : Key.D1, false);
+						if(_hasPackPack && (_previewCountdown == 90 || _previewCountdown == 50)) {
+							SelectPackRenderer(_previewCountdown == 90 ? Key.D2 : Key.D1, false);
 						}
-						if(_previewCountdown == 60 && _hasHousePack) {
+						if(_previewCountdown == 60 && _hasPackPack) {
 							File.WriteAllText("display-original.txt", $"{frame.Frame.Width}x{frame.Frame.Height}");
 						}
 						if(_previewCountdown == 0 || (_testCamera && (_previewCountdown == 157 || _previewCountdown == 113))) {
@@ -781,80 +781,80 @@ namespace Mesen.Windows
 		private bool CanOrbit(PointerEventArgs e)
 		{
 			Point p = e.GetPosition(_rendererPanel);
-			return _houseEnabled && _houseVisible && !_focusInMenu && !_model.RecentGames.Visible
+			return _packEnabled && _packVisible && !_focusInMenu && !_model.RecentGames.Visible
 				&& (e.KeyModifiers == KeyModifiers.None || e.KeyModifiers == KeyModifiers.Control)
 				&& p.X >= 0 && p.Y >= 0 && p.X < _rendererPanel.Bounds.Width && p.Y < _rendererPanel.Bounds.Height;
 		}
 
-		private void SetHousePreset(uint view)
+		private void SetPackPreset(uint view)
 		{
-			_houseSubject = view == 7 ? 1u : view == 8 ? 2u : 0;
-			_houseYaw = view == 1 ? -27 : view == 3 ? 28 : view == 6 ? 10 : view == 7 ? 6 : view == 8 ? 43 : view == 9 ? -9 : 0;
-			_housePitch = view == 4 ? 34 : view == 5 ? 58 : view == 6 ? 18 : view == 7 ? 22 : view == 8 ? 24 : view == 9 ? 31 : 40.5;
-			_houseWidth = view == 4 ? 117 : view == 5 ? 316 : view == 6 ? 65 : view == 7 ? 64 : view == 8 ? 58 : view == 9 ? 122 : view == 1 || view == 3 ? 300 : 264;
-			EmuApi.SetHouseView(view);
+			_packSubject = view == 7 ? 1u : view == 8 ? 2u : 0;
+			_packYaw = view == 1 ? -27 : view == 3 ? 28 : view == 6 ? 10 : view == 7 ? 6 : view == 8 ? 43 : view == 9 ? -9 : 0;
+			_packPitch = view == 4 ? 34 : view == 5 ? 58 : view == 6 ? 18 : view == 7 ? 22 : view == 8 ? 24 : view == 9 ? 31 : 40.5;
+			_packWidth = view == 4 ? 117 : view == 5 ? 316 : view == 6 ? 65 : view == 7 ? 64 : view == 8 ? 58 : view == 9 ? 122 : view == 1 || view == 3 ? 300 : 264;
+			EmuApi.SetPackView(view);
 		}
 
-		private void AdjustHouseCamera(double dx, double dy, double wheel)
+		private void AdjustPackCamera(double dx, double dy, double wheel)
 		{
 			// Put one atomic camera sample on the next PPU frame.
-			_houseYaw = Math.Clamp(_houseYaw-dx*164,-76,76);
-			_housePitch = Math.Clamp(_housePitch+dy*86,15,78);
-			_houseWidth = Math.Clamp(_houseWidth*Math.Pow(.854,wheel),_houseSubject == 2 ? 34 : 58,375);
-			EmuApi.SetHouseView(0x80000000u | (_houseSubject << 29) | (uint)Math.Round((_houseYaw + 90) * 4)
-				| (uint)Math.Round(_housePitch * 4) << 10 | (uint)Math.Round(_houseWidth) << 19);
+			_packYaw = Math.Clamp(_packYaw-dx*164,-76,76);
+			_packPitch = Math.Clamp(_packPitch+dy*86,15,78);
+			_packWidth = Math.Clamp(_packWidth*Math.Pow(.854,wheel),_packSubject == 2 ? 34 : 58,375);
+			EmuApi.SetPackView(0x80000000u | (_packSubject << 29) | (uint)Math.Round((_packYaw + 90) * 4)
+				| (uint)Math.Round(_packPitch * 4) << 10 | (uint)Math.Round(_packWidth) << 19);
 		}
 
-		private void BeginHouseOrbit(object? sender, PointerPressedEventArgs e)
+		private void BeginPackOrbit(object? sender, PointerPressedEventArgs e)
 		{
 			if(!CanOrbit(e) || !e.GetCurrentPoint(this).Properties.IsLeftButtonPressed) return;
-			_houseOrbit = true;
-			_houseDrag = e.GetPosition(_rendererPanel);
+			_packOrbit = true;
+			_packDrag = e.GetPosition(_rendererPanel);
 			e.Pointer.Capture(_rendererPanel);
 			e.Handled = true;
 		}
-		private void MoveHouseOrbit(object? sender, PointerEventArgs e)
+		private void MovePackOrbit(object? sender, PointerEventArgs e)
 		{
-			if(!_houseOrbit) return;
+			if(!_packOrbit) return;
 			if(!e.GetCurrentPoint(this).Properties.IsLeftButtonPressed) {
-				_houseOrbit = false;
+				_packOrbit = false;
 				e.Pointer.Capture(null);
 				return;
 			}
 			var pt = e.GetPosition(_rendererPanel);
-			AdjustHouseCamera((pt.X - _houseDrag.X) / Math.Max(300,_rendererPanel.Bounds.Width),
-				(pt.Y - _houseDrag.Y) / Math.Max(300,_rendererPanel.Bounds.Height),0);
-			_houseDrag = pt;
+			AdjustPackCamera((pt.X - _packDrag.X) / Math.Max(300,_rendererPanel.Bounds.Width),
+				(pt.Y - _packDrag.Y) / Math.Max(300,_rendererPanel.Bounds.Height),0);
+			_packDrag = pt;
 			e.Handled = true;
 		}
-		private void FinishHouseOrbit(object? sender, PointerReleasedEventArgs e)
+		private void FinishPackOrbit(object? sender, PointerReleasedEventArgs e)
 		{
-			if(!_houseOrbit) return;
-			_houseOrbit = false;
+			if(!_packOrbit) return;
+			_packOrbit = false;
 			e.Pointer.Capture(null);
 			e.Handled = true;
 		}
-		private void ZoomHouse(object? sender, PointerWheelEventArgs e)
+		private void ZoomPack(object? sender, PointerWheelEventArgs e)
 		{
 			if(!CanOrbit(e)) return;
-			AdjustHouseCamera(0,0,e.Delta.Y);
+			AdjustPackCamera(0,0,e.Delta.Y);
 			e.Handled = true;
 		}
 
-		private bool SelectHouseRenderer(Key key, bool notify)
+		private bool SelectPackRenderer(Key key, bool notify)
 		{
 			if(key is not (Key.D1 or Key.D2 or Key.NumPad1 or Key.NumPad2)) return false;
 			bool enabled = key is Key.D1 or Key.NumPad1;
-			if(_houseEnabled != enabled) SetHousePack(enabled, notify);
+			if(_packEnabled != enabled) SetPackPack(enabled, notify);
 			return true;
 		}
 
-		private void SetHousePack(bool enabled, bool notify)
+		private void SetPackPack(bool enabled, bool notify)
 		{
-			_houseEnabled = enabled;
-			EmuApi.SetChronoHD(_houseEnabled ? 1u : 0u);
+			_packEnabled = enabled;
+			EmuApi.SetPackGraphics(_packEnabled ? 1u : 0u);
 			if(notify) {
-				EmuApi.DisplayMessage("Renderer", _houseEnabled ? (_house3D ? "3D" : "2x Pixel Art") : "Original SNES");
+				EmuApi.DisplayMessage("Renderer", _packEnabled ? (_pack3D ? "3D" : "2x Pixel Art") : "Original SNES");
 			}
 		}
 
@@ -866,15 +866,15 @@ namespace Mesen.Windows
 			EmuApi.DisplayMessage("Replay", "You are now in control.");
 		}
 
-		[DllImport("Casa3D")] private static extern int TakeGatoVictory();
-		[DllImport("Casa3D", CharSet = CharSet.Unicode, ExactSpelling = true)]
+		[DllImport("PackRenderer")] private static extern int TakeVictory();
+		[DllImport("PackRenderer", CharSet = CharSet.Unicode, ExactSpelling = true)]
 		private static extern int StartFilm(IntPtr parent, string path);
-		[DllImport("Casa3D")] private static extern int UpdateFilm(int x, int y, int width, int height);
-		[DllImport("Casa3D")] private static extern void EndFilm();
+		[DllImport("PackRenderer")] private static extern int UpdateFilm(int x, int y, int width, int height);
+		[DllImport("PackRenderer")] private static extern void EndFilm();
 		private readonly DispatcherTimer _filmTimer = new() { Interval = TimeSpan.FromMilliseconds(33) };
 		private int _waitingForPause;
-		private static readonly string VictoryPath = Environment.GetEnvironmentVariable("CT_VICTORY_VIDEO")
-			?? Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "videos", "Crono-Gato-jogo.mp4"));
+		private static readonly string VictoryPath = Environment.GetEnvironmentVariable("M3D_VICTORY_VIDEO")
+			?? string.Empty;
 
 		private void PlayVictory()
 		{
@@ -946,18 +946,18 @@ namespace Mesen.Windows
 				e.Handled = true;
 				return;
 			}
-			if(_house3D && e.KeyModifiers == KeyModifiers.Control && e.Key >= Key.D0 && e.Key <= Key.D9) {
+			if(_pack3D && e.KeyModifiers == KeyModifiers.Control && e.Key >= Key.D0 && e.Key <= Key.D9) {
 				uint view = (uint)(e.Key-Key.D0);
-				SetHousePreset(view);
+				SetPackPreset(view);
 				e.Handled = true;
 				return;
 			}
-			if(_hasHousePack && e.KeyModifiers == KeyModifiers.None && SelectHouseRenderer(e.Key, true)) {
+			if(_hasPackPack && e.KeyModifiers == KeyModifiers.None && SelectPackRenderer(e.Key, true)) {
 				e.Handled = true;
 				return;
 			}
-			if(_hasHousePack && e.Key == Key.H && e.KeyModifiers == KeyModifiers.Control) {
-				if(!_comparisonKeyDown) SetHousePack(!_houseEnabled, true);
+			if(_hasPackPack && e.Key == Key.H && e.KeyModifiers == KeyModifiers.Control) {
+				if(!_comparisonKeyDown) SetPackPack(!_packEnabled, true);
 				_comparisonKeyDown = true;
 				e.Handled = true;
 				return;

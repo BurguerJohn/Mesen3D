@@ -37,13 +37,13 @@ namespace Mesen.Utilities
 				return -1;
 			}
 
-			string? restore = Environment.GetEnvironmentVariable("CT_START_STATE");
+			string? restore = Environment.GetEnvironmentVariable("M3D_START_STATE");
             if(File.Exists(restore)) EmuApi.LoadStateFile(restore);
-            string? capture = Environment.GetEnvironmentVariable("CT_DEMO_SAVE");
-            if(!uint.TryParse(Environment.GetEnvironmentVariable("CT_DEMO_AT"),out uint captureFrame)) captureFrame = 4200;
+            string? capture = Environment.GetEnvironmentVariable("M3D_DEMO_SAVE");
+            if(!uint.TryParse(Environment.GetEnvironmentVariable("M3D_DEMO_AT"),out uint captureFrame)) captureFrame = 4200;
             // Record actual input polls after the optional Lua driver runs.
             // Replay exercises Mesen's own movie reader with no script supplying input.
-            string? tour = Environment.GetEnvironmentVariable("CT_MOVIE");
+            string? tour = Environment.GetEnvironmentVariable("M3D_MOVIE");
             if(File.Exists(tour)) {
                 RecordApi.MoviePlay(tour);
                 if(!RecordApi.MoviePlaying()) {
@@ -54,7 +54,7 @@ namespace Mesen.Utilities
                 }
             } else if(commandLineHelper.MovieToRecord is string recording && !File.Exists(recording)) {
                 Console.WriteLine("Inicio do percurso " + EmuApi.GetTimingInfo(CpuType.Snes).FrameCount);
-                RecordApi.MovieRecord(new RecordMovieOptions(recording, "", "A casa do Crono", RecordMovieFrom.CurrentState));
+                RecordApi.MovieRecord(new RecordMovieOptions(recording, "", "Mesen3D replay", RecordMovieFrom.CurrentState));
             }
             DebugWorkspaceManager.Load();
 

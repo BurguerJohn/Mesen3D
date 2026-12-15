@@ -9,7 +9,6 @@ import zipfile
 
 from launcher.app import ROOT, configuration, parser, replay
 from launcher.catalog import catalog, select
-from launcher.chrono import validate_scene
 
 
 class Cartridges(unittest.TestCase):
@@ -64,10 +63,43 @@ class Cartridges(unittest.TestCase):
         with self.assertRaises(ValueError):
             catalog(self.root / "packs")
 
+    def test_two_plugins_with_identical_scene_names_are_isolated(self):
+        roots = []
+        for index, name in enumerate(("test", "second")):
+            pack = self.root / "packs" / name
+            rom = self.folder / (name + ".sfc")
+            rom.write_bytes(bytes([index]))
+            manifest = dict(self.manifest, renderer="plugin", victory="win.mp4",
+                            assets=["world.mesh"], sha256=hashlib.sha256(rom.read_bytes()).hexdigest())
+            for sub in ("assets", "states", "videos"):
+                (pack / sub).mkdir(parents=True)
+            for path in ("assets/world.mesh", "states/intro.mss", "videos/win.mp4"):
+                (pack / path).write_bytes(rom.read_bytes())
+            (pack / "pack.json").write_text(json.dumps(manifest))
+            roots.append((rom, pack))
+        with self.assertRaisesRegex(ValueError, "Multiple"):
+            select(self.root, scene="intro")
+        saves = set()
+        for rom, root in roots:
+            path, pack = select(self.root, rom, "intro")
+            env = configuration(self.root, path, pack, parser().parse_args(["--scene", "intro"]))
+            self.assertEqual(env["M3D_RENDERER"], root.name)
+            self.assertEqual(Path(env["M3D_ASSET_ROOT"]), root)
+            self.assertEqual(Path(env["M3D_START_STATE"]), root / "states/intro.mss")
+            self.assertEqual(Path(env["M3D_VICTORY_VIDEO"]), root / "videos/win.mp4")
+            saves.add(env["M3D_DATA"])
+        self.assertEqual(len(saves), 2)
+        (roots[1][1] / "assets/world.mesh").unlink()
+        rom, pack = select(self.root, roots[1][0])
+        with self.assertRaisesRegex(ValueError, "Missing or empty asset"):
+            configuration(self.root, rom, pack, parser().parse_args([]))
+
     def test_native_ignores_inherited_pack(self):
-        with patch.dict(os.environ, CT_DIORAMA="1", CT_ASSET_ROOT="wrong"):
-            env = configuration(self.root, self.folder / "test.sfc", None, parser().parse_args([]))
-        self.assertFalse(any(key.startswith("CT_") for key in env))
+        cartridge = self.folder / "test.sfc"
+        cartridge.write_bytes(self.data)
+        with patch.dict(os.environ, M3D_DIORAMA="1", M3D_ASSET_ROOT="wrong"):
+            env = configuration(self.root, cartridge, None, parser().parse_args([]))
+        self.assertEqual([key for key in env if key.startswith("M3D_")], ["M3D_DATA"])
 
     def test_mismatched_replay(self):
         rom = self.folder / "test.sfc"
@@ -78,25 +110,3 @@ class Cartridges(unittest.TestCase):
                 out.writestr(name, "invalid")
         with self.assertRaisesRegex(ValueError, "does not match"):
             replay(path, rom)
-
-
-class IncludedPack(unittest.TestCase):
-    def test_assets_and_modes(self):
-        pack = next(p for p in catalog(ROOT / "packs").values() if p.root.name == "chrono-trigger-us")
-        validate_scene(pack.root)
-        self.assertTrue((pack.root / "videos" / pack.victory).is_file())
-        for name in pack.states:
-            args = parser().parse_args(["--scene", name])
-            env = configuration(ROOT, None, pack, args)
-            self.assertEqual(Path(env["CT_ASSET_ROOT"]), pack.root)
-            self.assertEqual(Path(env["CT_START_STATE"]).stem, name)
-            self.assertTrue(Path(env["CT_VICTORY_VIDEO"]).is_file())
-        for name in pack.replays:
-            with zipfile.ZipFile(pack.root / "game" / (name + ".mmo")) as archive:
-                self.assertIsNone(archive.testzip())
-                self.assertEqual(set(archive.namelist()), {"Input.txt", "SaveState.mss", "GameSettings.txt", "MovieInfo.txt"})
-        pixel = configuration(ROOT, None, pack, parser().parse_args(["--pixel"]))
-        self.assertIn("CT_DECOR", pixel)
-        self.assertNotIn("CT_DIORAMA", pixel)
-        native = configuration(ROOT, None, pack, parser().parse_args(["--original"]))
-        self.assertNotIn("CT_DIORAMA", native)

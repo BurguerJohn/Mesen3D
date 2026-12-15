@@ -949,7 +949,7 @@ namespace Mesen.Debugger.ViewModels
 					: "unknown";
 
 			string state = native.Stage switch {
-				VoxelRendererStage.Inactive => "inactive (the native Chrono profile was not selected)",
+				VoxelRendererStage.Inactive => "inactive (the native SNES profile was not selected)",
 				VoxelRendererStage.ProfileActive => "profile active; waiting for an exact capture frame",
 				VoxelRendererStage.CaptureUnavailable => $"exact capture unavailable for frame {native.RendererFrame}",
 				VoxelRendererStage.CaptureReady => $"capture ready for frame {native.CaptureFrame}",

@@ -1,6 +1,6 @@
 #pragma once
 #include "pch.h"
-#include "ChronoHD.h"
+#include "PackGraphics.h"
 #include "SNES/SnesPpuTypes.h"
 #include "SNES/Voxel/SnesVoxelCapture.h"
 #include "Utilities/ISerializable.h"
@@ -21,8 +21,8 @@ public:
 	constexpr static uint32_t VideoRamSize = 0x10000;
 
 private:
-	ChronoHD _hd;
-	void DrawChronoHD();
+	PackGraphics _hd;
+	void DrawPackGraphics();
 	constexpr static int SpriteLayerIndex = 4;
 	constexpr static int ColorWindowIndex = 5;
 

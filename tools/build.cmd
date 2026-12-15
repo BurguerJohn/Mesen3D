@@ -11,5 +11,8 @@ set "OUT=engine\bin\win-x64\Release"
 for %%F in ("%OUT%\*.dll" "%OUT%\Mesen.exe" "%OUT%\Mesen.deps.json" "%OUT%\Mesen.runtimeconfig.json" "%OUT%\DiligentCore-License.txt") do (
   copy /Y "%%~fF" player\ >nul || exit /b 1
 )
-call diorama\native.cmd || exit /b 1
+for /d %%P in (packs\*) do if exist "%%P\tools\build.cmd" (
+  call "%%P\tools\build.cmd" || exit /b 1
+  cd /d "%~dp0.."
+)
 echo Build complete. Run play.cmd to start.

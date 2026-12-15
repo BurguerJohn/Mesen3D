@@ -10,7 +10,7 @@
 #include "Core/Shared/KeyManager.h"
 #include "Core/Shared/ShortcutKeyHandler.h"
 #include "Core/Shared/TimingInfo.h"
-#include "Core/SNES/HouseFrame.h"
+#include "Core/SNES/PackFrame.h"
 #include "Core/Shared/CheatManager.h"
 #include "Core/Shared/DebuggerRequest.h"
 #include "Core/Netplay/GameClient.h"
@@ -46,7 +46,7 @@ unique_ptr<Emulator> _emu(new Emulator());
 bool _softwareRenderer = false;
 
 #ifdef _WIN32
-static HMODULE _houseModule = nullptr;
+static HMODULE _packModule = nullptr;
 #endif
 
 static void* _windowHandle = nullptr;
@@ -56,7 +56,7 @@ static constexpr char* _buildDateTime = __DATE__ ", " __TIME__;
 
 static InteropNotificationListeners _listeners;
 
-void SetChronoDrawingEnabled(bool enabled);
+void SetPackDrawingEnabled(bool enabled);
 
 struct InteropRomInfo
 {
@@ -71,14 +71,14 @@ struct InteropRomInfo
 
 extern "C"
 {
-	DllExport void __stdcall SetHouseView(uint32_t view)
+	DllExport void __stdcall SetPackView(uint32_t view)
 	{
-		ChangeHouseView(view);
+		ChangePackView(view);
 	}
 
-	DllExport void __stdcall SetChronoHD(uint32_t enabled)
+	DllExport void __stdcall SetPackGraphics(uint32_t enabled)
 	{
-		SetChronoDrawingEnabled(enabled != 0);
+		SetPackDrawingEnabled(enabled != 0);
 	}
 
 	DllExport bool __stdcall TestDll()
@@ -99,19 +99,23 @@ extern "C"
 	DllExport void __stdcall InitDll()
 	{
 #ifdef _WIN32
-		if(!_houseModule && GetEnvironmentVariableW(L"CT_DIORAMA", nullptr, 0)) {
-			// The game can never supply a DLL path. Only the module installed
-			// next to this core is considered.
+		wchar_t id[96]{};
+        DWORD length=GetEnvironmentVariableW(L"M3D_RENDERER",id,96);
+        // Never load native code from the ROM or asset directories.
+        if(!_packModule && length && length<96 && wcsspn(id,L"abcdefghijklmnopqrstuvwxyz0123456789-_")==length) {
 			HMODULE core=nullptr;
 			wchar_t file[32768]={};
 			if(GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
 				reinterpret_cast<LPCWSTR>(&InitDll), &core) && GetModuleFileNameW(core,file,32768)) {
 				std::wstring path(file);
 				path.resize(path.find_last_of(L"/\\")+1);
-				path+=L"Casa3D.dll";
+				path+=std::wstring(L"renderers\\")+id+L"\\renderer.dll";
 				if(auto lib=LoadLibraryExW(path.c_str(),nullptr,LOAD_LIBRARY_SEARCH_DLL_LOAD_DIR | LOAD_LIBRARY_SEARCH_SYSTEM32)) {
-					_houseModule = lib;
-					InstallHouseRenderer(reinterpret_cast<HouseRender>(GetProcAddress(lib,"DrawHouse")));
+					_packModule = lib;
+                    packHooks.identify=reinterpret_cast<decltype(packHooks.identify)>(GetProcAddress(lib,"IdentifyScene"));
+                    packHooks.sample=reinterpret_cast<decltype(packHooks.sample)>(GetProcAddress(lib,"SampleScene"));
+                    packHooks.scroll=reinterpret_cast<decltype(packHooks.scroll)>(GetProcAddress(lib,"ScrollScene"));
+					InstallPackRenderer(reinterpret_cast<PackRender>(GetProcAddress(lib,"DrawPack")));
 				}
 			}
 		}
@@ -288,14 +292,15 @@ extern "C"
 		_emu.reset();
 #ifdef _WIN32
 		// No more frame callbacks after Emulator::Release joins the decoder.
-		if(_houseModule) {
-			InstallHouseRenderer(nullptr);
-			using HouseRelease = void (*)();
-			if(auto release = reinterpret_cast<HouseRelease>(GetProcAddress(_houseModule, "ReleaseHouse"))) {
+		if(_packModule) {
+			InstallPackRenderer(nullptr);
+            packHooks={};
+			using PackRelease = void (*)();
+			if(auto release = reinterpret_cast<PackRelease>(GetProcAddress(_packModule, "ReleasePack"))) {
 				release();
 			}
-			FreeLibrary(_houseModule);
-			_houseModule = nullptr;
+			FreeLibrary(_packModule);
+			_packModule = nullptr;
 		}
 #endif
 	}

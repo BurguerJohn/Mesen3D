@@ -16,6 +16,8 @@ class Pack:
     states: Tuple[str, ...]
     replays: Tuple[str, ...]
     victory: Optional[str]
+    pixel: bool = False
+    assets: Tuple[str, ...] = ()
 
 
 def catalog(folder):
@@ -25,12 +27,17 @@ def catalog(folder):
         try:
             pack = Pack(path.parent, data["title"], data["sha256"].lower(), data["renderer"],
                         tuple(data.get("states", [])), tuple(data.get("replays", [])),
-                        data.get("victory"))
+                        data.get("victory"), data.get("pixel", False), tuple(data.get("assets", [])))
         except (KeyError, TypeError, AttributeError) as error:
             raise ValueError(f"Invalid pack manifest {path}") from error
         if not re.fullmatch("[0-9a-f]{64}", pack.sha256) or pack.sha256 in packs:
             raise ValueError(f"Invalid or duplicate SHA-256 in {path}")
-        if pack.renderer not in ("chrono", "native"):
+        if not re.fullmatch(r"[a-z0-9_-]{1,95}", pack.root.name):
+            raise ValueError(f"Invalid pack identifier in {path}")
+        if any(not isinstance(n, str) or not re.fullmatch(r"[a-zA-Z0-9_-]+[.][a-zA-Z0-9]+", n)
+               for n in pack.assets):
+            raise ValueError(f"Invalid asset name in {path}")
+        if pack.renderer not in ("plugin", "native"):
             raise ValueError(f"Unknown renderer in {path}")
         names = pack.states + pack.replays
         if any(not isinstance(n, str) or not re.fullmatch(r"[a-z0-9_-]+", n) for n in names):

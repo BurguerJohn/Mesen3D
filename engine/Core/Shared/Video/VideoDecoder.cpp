@@ -16,10 +16,10 @@
 #include "Shared/RenderedFrame.h"
 #include "Shared/Video/SystemHud.h"
 #include "SNES/CartTypes.h"
-#include "SNES/HouseFrame.h"
+#include "SNES/PackFrame.h"
 
-static HouseRender houseRenderer = nullptr;
-void InstallHouseRenderer(HouseRender render) { houseRenderer=render; }
+static PackRender packRenderer = nullptr;
+void InstallPackRenderer(PackRender render) { packRenderer=render; }
 
 VideoDecoder::VideoDecoder(Emulator* emu)
 {
@@ -173,12 +173,12 @@ void VideoDecoder::DecodeFrame(bool forRewind)
 	double displayScale=_frame.Scale;
 	const bool native=frameSize.Width==256 && frameSize.Height==224;
 	const bool doubled=_frame.Width==512 && _frame.Height==478 && frameSize.Width==512 && frameSize.Height==448;
-	if(houseRenderer && _frame.Data && _consoleType == ConsoleType::Snes && !forRewind &&
+	if(packRenderer && _frame.Data && _consoleType == ConsoleType::Snes && !forRewind &&
 	   (native || doubled) && !isAudioPlayer) {
-		const auto* data=static_cast<const HouseFrame*>(_frame.Data);
+		const auto* data=static_cast<const PackFrame*>(_frame.Data);
 		uint32_t w=0,h=0;
 		if(data->version==0x31443343 && data->number==_frame.FrameNumber) {
-			// On opening the battle menu CT briefly switches to a doubled
+			// On opening the battle menu the console briefly switches to a doubled
 			// field. Read the corresponding UI pixel on the 256x224 grid
 			// without changing the real PPU output or the fallback frame.
 			vector<uint32_t> window;
@@ -188,7 +188,7 @@ void VideoDecoder::DecodeFrame(bool forRewind)
 					for(int x=0;x<256;x++)
 						window[y*256+x]=outputBuffer[y*1024+x*2];
 			}
-			auto* rendered=houseRenderer(data,doubled?window.data():outputBuffer,256,224,&w,&h);
+			auto* rendered=packRenderer(data,doubled?window.data():outputBuffer,256,224,&w,&h);
 			if(rendered && w && h) {
 				outputBuffer=rendered;
 				frameSize={w,h};

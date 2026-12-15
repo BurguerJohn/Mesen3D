@@ -1,8 +1,49 @@
 {
   "title": "Chrono Trigger (USA)",
   "sha256": "06d1c2b06b716052c5596aaa0c2e5632a027fee1a9a28439e509f813c30829a9",
-  "renderer": "chrono",
-  "states": ["quarto", "acordar", "sala", "cozinha", "praca", "gato", "luta"],
-  "replays": ["feira", "passeio"],
-  "victory": "Crono-Gato-jogo.mp4"
+  "renderer": "plugin",
+  "states": [
+    "bedroom",
+    "awakening",
+    "living-room",
+    "kitchen",
+    "square",
+    "gato",
+    "battle"
+  ],
+  "replays": [
+    "fair",
+    "tour"
+  ],
+  "victory": "gato-victory.mp4",
+  "pixel": true,
+  "assets": [
+    "FilmPS.cso",
+    "LightPS.cso",
+    "ScenePS.cso",
+    "SceneVS.cso",
+    "ScreenVS.cso",
+    "SunVS.cso",
+    "TrailPS.cso",
+    "TrailVS.cso",
+    "VeilPS.cso",
+    "actors.mesh",
+    "arena.ao3",
+    "arena.mesh",
+    "bedroom.mesh",
+    "bell.ao3",
+    "bell.mesh",
+    "crono.mesh",
+    "gato.mesh",
+    "joints.bin",
+    "living-room.mesh",
+    "motion3.bin",
+    "motion4.bin",
+    "poses.bin",
+    "square.ao3",
+    "square.mesh",
+    "stage.bin",
+    "visitors3.bin",
+    "visitors4.bin"
+  ]
 }

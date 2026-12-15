@@ -21,19 +21,19 @@ def compile_apps():
     subprocess.run([sys.executable, "-m", "PyInstaller", "--noconfirm", "--onefile",
                     "--windowed", "--name", "Mesen3D", "--icon", ROOT / "engine/UI/Assets/Icon.ico",
                     "--distpath", "work/dist", "--specpath", "work", "--workpath", "work/freeze",
-                    "iniciar.py"], check=True)
+                    "launch.py"], check=True)
 
 
 def contents():
     runtime = WORK / "runtime"
     yield WORK / "dist/Mesen3D.exe", "Mesen3D.exe"
-    for name in ("README.md", "LICENSE", "roms/README.md", "launcher/defaults.json"):
+    for name in ("README.md", "CONTRIBUTING.md", "LICENSE", "roms/README.md", "launcher/defaults.json"):
         yield ROOT / name, name
     for file in sorted(runtime.glob("*.dll")):
         yield file, "player/" + file.name
     for name in ("Mesen.exe", "Mesen.runtimeconfig.json", "Mesen.deps.json"):
         yield runtime / name, "player/" + name
-    for name in ("MesenCore.dll", "Casa3D.dll", "GraphicsEngineD3D11_64r.dll", "DiligentCore-License.txt"):
+    for name in ("MesenCore.dll", "GraphicsEngineD3D11_64r.dll", "DiligentCore-License.txt"):
         yield ROOT / "player" / name, "player/" + name
     version = json.loads((runtime / "Mesen.runtimeconfig.json").read_text())["runtimeOptions"]["includedFrameworks"][0]["version"]
     cache = Path(os.environ.get("NUGET_PACKAGES", Path.home()/".nuget/packages"))
@@ -45,6 +45,15 @@ def contents():
     files = subprocess.check_output(["git", "ls-files", "-z", "--", "packs"])
     for name in files.decode().strip("\0").split("\0"):
         path = ROOT / name
+        if len(Path(name).parts) == 3 and path.name == "README.md":
+            yield path, name
+            continue
+        if len(Path(name).parts) == 3 and path.name == "pack.json":
+            if json.loads(path.read_text(encoding="utf-8"))["renderer"] == "plugin":
+                binary = f"player/renderers/{path.parent.name}/renderer.dll"
+                yield ROOT / binary, binary
+        elif len(Path(name).parts) != 4 or path.parent.name not in {"assets", "states", "replays", "pixel", "videos"}:
+            continue
         if path.suffix not in {".mesh", ".ao3", ".bin", ".mss", ".mmo", ".cso", ".mp4", ".json"}:
             raise ValueError(f"Unexpected pack entry {name}")
         yield path, name

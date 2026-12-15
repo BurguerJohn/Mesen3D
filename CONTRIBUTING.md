@@ -1,43 +1,48 @@
-# Contributing to Mesen3D
+﻿# Contributing to Mesen3D
 
-Start with the [Windows build](README.md#build-and-extend). Use a separate branch for each change. Include the affected cartridge revision, the scene name and a way to reproduce the issue in your pull request. Keep ROMs, personal saves, credentials, recordings and draft assets out of Git. Only submit work you can share.
+Keep every game-specific change inside one folder under `packs/`. Each revision has its own directory, manifest and SHA-256. The shared launcher discovers packs at startup. The build finds their native build scripts automatically. No list of supported titles is maintained in the shared code.
 
-## Add a cartridge
+## Register a cartridge
 
-1. Put the uncompressed cartridge in `roms/`. Run `Get-FileHash -Algorithm SHA256 -LiteralPath 'roms/example.sfc'`.
-2. Create `packs/<game>-<region>-<revision>/pack.json`. Give each digest its own directory. This example registers a native renderer. Replace the example digest and title.
+1. Add your own uncompressed cartridge to `roms/`. Run `Get-FileHash -Algorithm SHA256 -LiteralPath 'roms/example.sfc'`.
+2. Create `packs/example-us/pack.json`. Use a short identifier with lowercase ASCII letters, digits, hyphens or underscores. Replace the example title and digest.
+3. Run `python launch.py --list` and `python launch.py --rom "roms/example.sfc" --check`. Confirm the reported title. Launch the game and test original graphics before developing replacements.
 
 ```json
 {
   "title": "Example (USA)",
   "sha256": "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
   "renderer": "native",
+  "assets": [],
   "states": [],
   "replays": []
 }
 ```
 
-3. List curated scene IDs in `states` and supply `states/<id>.mss`. For input movies, use `replays` and `game/<id>.mmo`. IDs accept lowercase ASCII letters, digits, hyphens and underscores. State and replay IDs must be distinct within the pack. Review each demo for private metadata and add narrow exceptions to .gitignore for any approved files.
-4. Run `python iniciar.py --list` and `python iniciar.py --rom "roms/example.sfc" --check`. Launch the game and verify its native fallback. For multiple matching scenes, select a ROM explicitly.
+## Organize the pack
 
-`launcher/catalog.py` handles identity and scene lookup. A new native pack can reuse these facilities immediately. A new enhanced renderer needs a renderer key in the catalog, a configuration function in `launcher/app.py` and native code to interpret that game's data. The `chrono` renderer reads addresses specific to Chrono Trigger USA. Verify those addresses before enabling it on any other revision.
+| Path inside the pack | Contents |
+| --- | --- |
+| `README.md` | Supported release, controls and development notes |
+| `assets/` | Runtime files listed by filename in assets |
+| `states/<id>.mss` | Curated demo states listed in states |
+| `replays/<id>.mmo` | Input recordings listed in replays |
+| `videos/` | Optional MP4 named by the victory field |
+| `pixel/` | Optional 2x sprite and background data when pixel is true |
+| `src/` | Game-specific memory interpretation, rendering and shader code |
+| `blender/` | Source generators and animation tracks |
+| `tools/` and `tests/` | Per-game builds, validators and regression tests |
 
-## Work on Chrono Trigger
+Scene IDs must be unique within a pack. Different games can reuse them. Select a cartridge explicitly when two files match the same scene. Keep private drafts under `work/<id>/` and mesh overrides inside the ignored `packs/<id>/overrides/` folder. Review demo files for private metadata and add narrow ignore exceptions for approved files. Keep ROMs, personal saves and credentials out of the repository.
 
-- The supported states are `acordar`, `quarto`, `sala`, `cozinha`, `praca`, `gato` and `luta`. The input movies are `passeio` and `feira`. Run `python iniciar.py --scene feira` to replay the fair.
-- `engine/Core/SNES/HouseFrame.h` and `FairFrame.h` define the frame snapshots. `diorama/src/runtime.h` drives the scene. `duelo.h` poses the fighters. `cinema.h` reports the victory edge and handles playback. The main window owns pause and resume.
-- Run `diorama/native.cmd` after changing the native renderer and `diorama/shaders.cmd` after changing HLSL. The pack includes compiled shaders. Close Mesen before replacing loaded libraries.
-- Blender generators live in `diorama/modelos/fabricar.py` and `diorama/feira/construir.py`. Run the generators in Blender background mode with factory settings. They write editable projects to `work/blender/` and regenerate tracked game assets. Review changes before staging. Use `packs/chrono-trigger-us/edicao/` for private mesh overrides with `--edited`. Provide quarto.mesh, sala.mesh and atores.mesh together.
-- `python iniciar.py --capture` writes local traces under `work/captures/`. Keep working files in `work/`. The root ignore rule requires explicitly opting in new top-level paths.
+## Add enhanced rendering
 
-## Checks and distribution
+Set renderer to `plugin` and add a trusted `tools/build.cmd` under the pack. It must create `player/renderers/<id>/renderer.dll`. Use the shared snapshot and callback types in `engine/Core/SNES/PackFrame.h`. Implement the exports IdentifyScene, SampleScene, ScrollScene, DrawPack and ReleasePack. Copy only the values needed for the frame. Never retain pointers into live emulator memory.
 
-Run `python -m unittest discover -s tests -v` without a ROM. For a real rendering check, run `python iniciar.py --scene luta --verify-video` with your own cartridge. It opens Mesen briefly and writes the original dimensions and the final frame under player.
+The native host loads modules from the installed renderer directory. The launcher supplies the active pack through M3D_ASSET_ROOT. A pack that declares a victory clip also supplies TakeVictory, StartFilm, UpdateFilm and EndFilm. The UI owns playback and pause handling. Keep game-specific triggers and offsets in the pack. Follow the existing pack for an example of each export.
 
-Build Windows packages from a clean checkout. After `tools/build.cmd`, install PyInstaller into the Python environment, then run `python tools/package.py`. This produces a standalone launcher, a self-contained .NET player, a ZIP and a SHA-256 checksum in work. Packaging reads the list of tracked pack paths from Git. Inspect the archive before publishing.
+## Test and package
 
-```powershell
-python tools/test_release.py work/Mesen3D-win-x64.zip "roms/your-game.sfc"
-```
+From a clean checkout, run `tools/build.cmd` and `python -m unittest discover -s tests -v`. Run each affected pack’s own checks as described in its README. Include the cartridge revision, scene and reproduction steps in your pull request. Only contribute files you can share.
 
-The Windows test extracts the archive into a temporary folder, copies the supplied USA cartridge under a new name, checks both renderers, runs a replay and waits for the victory movie and the next emulated frames. It does not use your existing player settings or saves.
+To create a Windows archive, install PyInstaller in your Python environment and run `python tools/package.py` after building. The tool reads tracked runtime paths from Git, adds the compiled renderer for each plugin and writes the ZIP and SHA-256 file under work. Inspect both the Git diff and the archive before publishing.

@@ -78,7 +78,7 @@ void SnesPpu::PowerOn()
 
 void SnesPpu::Reset()
 {
-	_hd.hero={};
+	_hd.sample.room=0;
 	_scanline = 0;
 	_state.ForcedBlank = true;
 	_oddFrame = 0;
@@ -564,8 +564,8 @@ bool SnesPpu::ProcessEndOfScanline(uint16_t& hClock)
 				_hd.beginFrame(_vram,_hd.world?_memoryManager->DebugGetWorkRam():nullptr);
 				// A state load, a new map or a switch back to 3D may have
 				// skipped the preceding VBlank. Seed just that first field.
-				if(_hd.houseRoom && !_skipRender && !_hd.hero.matches(_frameCount+1,_hd.houseRoom)) {
-					_hd.sampleHero(_frameCount+1,_memoryManager->DebugGetWorkRam());
+				if(_hd.sceneId && !_skipRender && (_hd.sample.number!=_frameCount+1 || _hd.sample.room!=uint32_t(_hd.sceneId))) {
+					_hd.sampleScene(_frameCount+1,_memoryManager->DebugGetWorkRam());
 				}
 				_voxelCapture.BeginFrame((uint64_t)_frameCount + 1);
 				_voxelCapture.CaptureHardwareSprites(
@@ -676,8 +676,8 @@ bool SnesPpu::ProcessEndOfScanline(uint16_t& hClock)
 			// The current field has been submitted. Sample before NMI
 			// updates the actor for the subsequent input. By scanline 0
 			// facing may already lead the OAM position by a full field.
-			if(_hd.houseRoom) {
-				_hd.sampleHero(_frameCount+1,_memoryManager->DebugGetWorkRam());
+			if(_hd.sceneId) {
+				_hd.sampleScene(_frameCount+1,_memoryManager->DebugGetWorkRam());
 			}
 			_console->ProcessEndOfFrame();
 		} else if(_scanline >= _vblankEndScanline + 1) {
@@ -946,7 +946,7 @@ void SnesPpu::FetchSpriteAttributes(uint16_t oamAddress)
     // are ambiguous. Fetch in source order, before horizontal/vertical flip.
     _hd.currentArt = nullptr;
     if(_hd.room && _currentSprite.Width == 16 && _currentSprite.Height == 16) {
-        ChronoHD::Tile key;
+        PackGraphics::Tile key;
         const int base = _state.OamBaseAddress + (useSecondTable ? _state.OamAddressOffset : 0);
         for(int quadrant=0; quadrant<4; quadrant++) {
             int index = (((tileRow+(quadrant>>1))&15)<<4) | ((tileColumn+(quadrant&1))&15);
@@ -1117,14 +1117,13 @@ void SnesPpu::RenderScanline()
 	//Render the scanline
 	if(!_skipRender && _drawStartX <= 255 && hPos > 22 && _scanline > 0) {
 		_drawEndX = std::min(hPos - 22, 255);
-		if(_hd.houseRoom && _scanline <= 224) {
+		if(_hd.sceneId && _scanline <= 224) {
 			// Dialogs and menus switch tilemaps and display layers by HDMA.
 			bool map = _state.BgMode==1 && (_state.MainScreenLayers & 3)==3 &&
 				_state.Layers[0].TilemapAddress==0x6000 && _state.Layers[1].TilemapAddress==0x6800;
 			_hd.lines[_scanline-1] = _state.ForcedBlank ? 0 : (map ? _state.ScreenBrightness : 16);
-			if(_hd.houseRoom>=3 && map && !_state.ForcedBlank && _scanline<=112) {
-				_hd.fair.sx=FairFrame::scroll(_state.Layers[0].HScroll);
-				_hd.fair.sy=FairFrame::scroll(_state.Layers[0].VScroll);
+			if(_hd.extended && map && !_state.ForcedBlank && _scanline<=112) {
+				if(packHooks.scroll) packHooks.scroll(_hd.sample,_state.Layers[0].HScroll,_state.Layers[0].VScroll);
 			}
 		}
 		_hd.compose = false;
@@ -1207,7 +1206,7 @@ void SnesPpu::RenderScanline()
 				(_drawEndX - _drawStartX + 1) * sizeof(uint16_t)
 			);
 		}
-		if(_hd.compose) DrawChronoHD();
+		if(_hd.compose) DrawPackGraphics();
 		ApplyColorMath();
 		ApplyBrightness<true>();
 		if(_voxelNoObjScanlineValid) {
@@ -1995,20 +1994,19 @@ void SnesPpu::SendFrame()
 	_needFullFrame = false;
 
 	RenderedFrame frame(_currentBuffer, width, height, _useHighResOutput ? 0.5 : 1.0, _frameCount, _console->GetControlManager()->GetPortStates());
-	if(_hd.houseRoom && !_skipRender && (!_useHighResOutput || _hd.houseRoom>=3) && !_overscanFrame) {
+	if(_hd.sceneId && !_skipRender && (!_useHighResOutput || _hd.extended) && !_overscanFrame) {
 		auto& snap=_hd.snapshots[_hd.index++ & 1];
 		snap.version=0x31443343;
 		snap.number=_frameCount;
-		snap.room=_hd.houseRoom;
-		_hd.copyHero(snap);
+		snap.room=_hd.sceneId;
+		_hd.copyScene(snap);
 		snap.closed=_hd.closed;
-		snap.view=ReadHouseView();
+		snap.view=ReadPackView();
 		snap.mode=_state.OamMode;
 		memcpy(snap.lines,_hd.lines,sizeof(snap.lines));
 		memcpy(snap.oam,_oamRam,sizeof(snap.oam));
-		ChronoHD::copyObjTiles(snap.tiles,_vram,_state.OamBaseAddress);
-		if(snap.room>=3)_hd.fair.write(snap);
-		else ChronoHD::copyObjTiles(snap.tiles+8192,_vram,_state.OamBaseAddress+_state.OamAddressOffset);
+		PackGraphics::copyObjTiles(snap.tiles,_vram,_state.OamBaseAddress);
+		if(!_hd.extended) PackGraphics::copyObjTiles(snap.tiles+8192,_vram,_state.OamBaseAddress+_state.OamAddressOffset);
 		frame.Data=&snap;
 	}
 	_emu->GetVideoDecoder()->UpdateFrame(frame, isRewinding, isRewinding);
@@ -2756,7 +2754,7 @@ void SnesPpu::Write(uint32_t addr, uint8_t value)
 
 void SnesPpu::Serialize(Serializer& s)
 {
-	if(!s.IsSaving())_hd.hero={};
+	if(!s.IsSaving())_hd.sample.room=0;
 	SV(_state.ForcedBlank);
 	SV(_state.ScreenBrightness);
 	SV(_scanline);
@@ -3084,22 +3082,22 @@ void SnesPpu::RenderTilemapMode7()
 // Compose the four samples while both unprocessed BG screens still exist.
 // The native pipeline continues to run for debugger and console state.
 // Read only at frame boundaries so the output pitch never changes mid-frame.
-static std::atomic<bool> chronoDrawing{true};
-static std::atomic<uint32_t> houseView{0};
-void ChangeHouseView(uint32_t view) { houseView.store(view); }
-uint32_t ReadHouseView() { return houseView.load(); }
+static std::atomic<bool> packDrawing{true};
+static std::atomic<uint32_t> packView{0};
+void ChangePackView(uint32_t view) { packView.store(view); }
+uint32_t ReadPackView() { return packView.load(); }
 
-bool ChronoDrawingEnabled()
+bool PackDrawingEnabled()
 {
-	return chronoDrawing.load(std::memory_order_relaxed);
+	return packDrawing.load(std::memory_order_relaxed);
 }
 
-void SetChronoDrawingEnabled(bool enabled)
+void SetPackDrawingEnabled(bool enabled)
 {
-	chronoDrawing.store(enabled, std::memory_order_relaxed);
+	packDrawing.store(enabled, std::memory_order_relaxed);
 }
 
-void SnesPpu::DrawChronoHD()
+void SnesPpu::DrawPackGraphics()
 {
     const int line = _overscanFrame ? _scanline - 1 : _scanline + 6;
     auto* output = _currentBuffer + line * 1024;

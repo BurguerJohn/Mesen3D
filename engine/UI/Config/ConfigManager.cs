@@ -42,8 +42,9 @@ namespace Mesen.Config
 
 		public static string DefaultAviFolder { get { return Path.Combine(HomeFolder, "Avi"); } }
 		public static string DefaultMovieFolder { get { return Path.Combine(HomeFolder, "Movies"); } }
-		public static string DefaultSaveDataFolder { get { return Path.Combine(HomeFolder, "Saves"); } }
-		public static string DefaultSaveStateFolder { get { return Path.Combine(HomeFolder, "SaveStates"); } }
+		private static string CartridgeFolder => Environment.GetEnvironmentVariable("M3D_DATA") ?? HomeFolder;
+		public static string DefaultSaveDataFolder => Path.Combine(CartridgeFolder, "Saves");
+		public static string DefaultSaveStateFolder => Path.Combine(CartridgeFolder, "SaveStates");
 		public static string DefaultScreenshotFolder { get { return Path.Combine(HomeFolder, "Screenshots"); } }
 		public static string DefaultWaveFolder { get { return Path.Combine(HomeFolder, "Wave"); } }
 

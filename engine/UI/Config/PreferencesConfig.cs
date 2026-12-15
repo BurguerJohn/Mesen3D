@@ -244,8 +244,8 @@ namespace Mesen.Config
 				ShowTurboRewindIcons = ShowTurboRewindIcons,
 				DisableGameSelectionScreen = GameSelectionScreenMode == GameSelectionMode.Disabled,
 				HudSize = HudSize,
-				SaveFolderOverride = OverrideSaveDataFolder ? SaveDataFolder : "",
-				SaveStateFolderOverride = OverrideSaveStateFolder ? SaveStateFolder : "",
+				SaveFolderOverride = OverrideSaveDataFolder ? SaveDataFolder : ConfigManager.DefaultSaveDataFolder,
+				SaveStateFolderOverride = OverrideSaveStateFolder ? SaveStateFolder : ConfigManager.DefaultSaveStateFolder,
 				ScreenshotFolderOverride = OverrideScreenshotFolder ? ScreenshotFolder : "",
 				RewindBufferSize = EnableRewind ? RewindBufferSize : 0,
 				AutoSaveStateDelay = EnableAutoSaveState ? AutoSaveStateDelay : 0

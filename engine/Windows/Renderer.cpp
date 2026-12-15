@@ -8,7 +8,7 @@
 #include "Core/Shared/SettingTypes.h"
 #include "Core/Shared/EmuSettings.h"
 #include "Utilities/UTF8Util.h"
-#include "VoxelRenderer/Scene/ChronoVoxelResolver.h"
+#include "VoxelRenderer/Scene/SnesVoxelResolver.h"
 #include "VoxelRenderer/Backend/DiligentVoxelRenderer.h"
 #include "VoxelRenderer/Runtime/VoxelRuntimeStatus.h"
 
@@ -21,7 +21,7 @@ Renderer::Renderer(Emulator* emu, HWND hWnd)
 {
 	_emu = emu;
 	_hWnd = hWnd;
-	_chronoVoxelResolver.reset(new VoxelRenderer::ChronoVoxelResolver());
+	_snesVoxelResolver.reset(new VoxelRenderer::SnesVoxelResolver());
 	_voxelRenderer.reset(new VoxelRenderer::DiligentVoxelRenderer());
 
 	SetScreenSize(256, 224);
@@ -725,7 +725,7 @@ void Renderer::UpdateFrame(RenderedFrame& frame)
 		std::swap(_voxelBuildCompact, emptyCompact);
 		_voxelBuildCompactAssets.reset();
 		_voxelBuildCompactColors.reset();
-		_chronoVoxelResolver->RequestMemoryTrim();
+		_snesVoxelResolver->RequestMemoryTrim();
 	}
 	uint64_t voxelFrameNumber = 0;
 	VoxelRenderer::Camera voxelCamera;
@@ -746,7 +746,7 @@ void Renderer::UpdateFrame(RenderedFrame& frame)
 	bool voxelReplacesFullFrame = false;
 	const auto voxelBuildStarted = std::chrono::steady_clock::now();
 	const VoxelRenderer::FrameBuildDisposition voxelBuildDisposition =
-		_chronoVoxelResolver->BuildFrame(
+		_snesVoxelResolver->BuildFrame(
 		_emu,
 		frame,
 		_voxelBuildInstances,
@@ -788,7 +788,7 @@ void Renderer::UpdateFrame(RenderedFrame& frame)
 	if(_voxelCacheTelemetryCount == 1 ||
 		_voxelCacheTelemetryCount % 600 == 0) {
 		const VoxelRenderer::VoxelCacheMemoryStats cacheStats =
-			_chronoVoxelResolver->GetCacheMemoryStats();
+			_snesVoxelResolver->GetCacheMemoryStats();
 		std::vector<uint32_t> buildTimes(
 			_voxelBuildTimeUs.begin(),
 			_voxelBuildTimeUs.begin() + _voxelBuildTimeSampleCount

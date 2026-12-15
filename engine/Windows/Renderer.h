@@ -19,7 +19,7 @@ class Emulator;
 
 namespace VoxelRenderer
 {
-	class ChronoVoxelResolver;
+	class SnesVoxelResolver;
 	class DiligentVoxelRenderer;
 }
 
@@ -62,7 +62,7 @@ private:
 	SimpleLock _textureLock;
 
 	unique_ptr<SpriteBatch> _spriteBatch;
-	unique_ptr<VoxelRenderer::ChronoVoxelResolver> _chronoVoxelResolver;
+	unique_ptr<VoxelRenderer::SnesVoxelResolver> _snesVoxelResolver;
 	unique_ptr<VoxelRenderer::DiligentVoxelRenderer> _voxelRenderer;
 	bool _voxelGpuDisabled = false;
 	uint64_t _voxelOutputFailureCount = 0;

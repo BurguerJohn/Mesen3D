@@ -92,8 +92,8 @@ namespace Mesen.Interop
 		public static string GetLog() { return Utf8Utilities.CallStringApi(GetLogWrapper, 100000); }
 
 		[DllImport(DllPath)] public static extern void WriteLogEntry([MarshalAs(UnmanagedType.LPUTF8Str)] string message);
-		[DllImport(DllPath)] public static extern void SetChronoHD(UInt32 enabled);
-		[DllImport(DllPath)] public static extern void SetHouseView(UInt32 view);
+		[DllImport(DllPath)] public static extern void SetPackGraphics(UInt32 enabled);
+		[DllImport(DllPath)] public static extern void SetPackView(UInt32 view);
 		[DllImport(DllPath)] public static extern void DisplayMessage([MarshalAs(UnmanagedType.LPUTF8Str)] string title, [MarshalAs(UnmanagedType.LPUTF8Str)] string message, [MarshalAs(UnmanagedType.LPUTF8Str)] string? param1 = null);
 
 		[DllImport(DllPath, EntryPoint = "GetRomHash")] private static extern void GetRomHashWrapper(HashType hashType, IntPtr outLog, Int32 maxLength);

@@ -406,13 +406,13 @@ void Spc::ProcessEndFrame()
 			size_t size = 0;
 			return getenv_s(&size, text, sizeof(text), key) == 0 && size ? atoi(text) : 0;
 		};
-		static const bool capture = setting("CT_ROOM_AUDIO") == 1;
+		static const bool capture = setting("M3D_ROOM_AUDIO") == 1;
 		if(capture) {
-			static const int first = setting("CT_FIRST");
-			static const int last = setting("CT_LAST");
+			static const int first = setting("M3D_FIRST");
+			static const int last = setting("M3D_LAST");
 			const uint32_t n = _console->GetFrameCount();
 			if(static_cast<int>(n) >= first && static_cast<int>(n) <= last) {
-				static ofstream samples("casa-som.bin", ios::binary);
+				static ofstream samples("capture-audio.bin", ios::binary);
 				const uint32_t header[3] = {n, _spcSampleRate, sampleCount};
 				samples.write(reinterpret_cast<const char*>(header), sizeof(header));
 				samples.write(reinterpret_cast<const char*>(_dsp->GetSamples()), sampleCount * sizeof(int16_t));

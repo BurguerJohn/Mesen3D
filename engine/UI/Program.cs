@@ -107,7 +107,14 @@ namespace Mesen
 
 		private static IntPtr DllImportResolver(string libraryName, Assembly assembly, DllImportSearchPath? searchPath)
 		{
-			if(libraryName.Contains("Mesen") || libraryName.Contains("SkiaSharp") || libraryName.Contains("HarfBuzz")) {
+			if(libraryName == "PackRenderer") {
+                string id = Environment.GetEnvironmentVariable("M3D_RENDERER") ?? "";
+                if(!System.Text.RegularExpressions.Regex.IsMatch(id, @"\A[a-z0-9_-]{1,95}\z")) {
+                    throw new DllNotFoundException("Invalid renderer identifier");
+                }
+                return NativeLibrary.Load(Path.Combine(AppContext.BaseDirectory, "renderers", id, "renderer.dll"));
+            }
+            if(libraryName.Contains("Mesen") || libraryName.Contains("SkiaSharp") || libraryName.Contains("HarfBuzz")) {
 				if(libraryName.EndsWith(".dll")) {
 					libraryName = libraryName.Substring(0, libraryName.Length - 4);
 				}

@@ -50,16 +50,16 @@ namespace Mesen.Utilities
 			Task.Run(() => {
 				//Run in another thread to prevent deadlocks etc. when emulator notifications are processed UI-side
 				if(EmuApi.LoadRom(romPath, patchPath)) {
-					string? startState = Environment.GetEnvironmentVariable("CT_START_STATE");
-                    string? tour = Environment.GetEnvironmentVariable("CT_MOVIE");
+					string? startState = Environment.GetEnvironmentVariable("M3D_START_STATE");
+                    string? tour = Environment.GetEnvironmentVariable("M3D_MOVIE");
                     if(File.Exists(tour)) {
-                        Environment.SetEnvironmentVariable("CT_MOVIE", null);
+                        Environment.SetEnvironmentVariable("M3D_MOVIE", null);
                         RecordApi.MoviePlay(tour);
                         if(!RecordApi.MoviePlaying()) {
                             EmuApi.DisplayMessage("Replay", "Could not start the replay.");
                         }
                     } else if(File.Exists(startState)) {
-                        Environment.SetEnvironmentVariable("CT_START_STATE", null);
+                        Environment.SetEnvironmentVariable("M3D_START_STATE", null);
                         EmuApi.LoadStateFile(startState);
                     }
                     ConfigManager.Config.RecentFiles.AddRecentFile(romPath, patchPath);

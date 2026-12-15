@@ -122,10 +122,10 @@
 	<ClInclude Include="VoxelRenderer\Backend\PresentationResizeDebouncer.h">
 	  <Filter>Voxel Renderer\Backend</Filter>
 	</ClInclude>
-	<ClInclude Include="VoxelRenderer\Scene\ChronoVoxelResolver.h">
+	<ClInclude Include="VoxelRenderer\Scene\SnesVoxelResolver.h">
 	  <Filter>Voxel Renderer\Scene</Filter>
 	</ClInclude>
-	<ClInclude Include="VoxelRenderer\Scene\ChronoVoxelResolverSupport.h">
+	<ClInclude Include="VoxelRenderer\Scene\SnesVoxelResolverSupport.h">
 	  <Filter>Voxel Renderer\Scene</Filter>
 	</ClInclude>
 	<ClInclude Include="VoxelRenderer\Compact\GpuTileAssetRegistry.h">
@@ -220,10 +220,10 @@
 	<ClCompile Include="VoxelRenderer\Backend\DiligentVoxelShaderSources.cpp">
 	  <Filter>Voxel Renderer\Backend\Shaders</Filter>
 	</ClCompile>
-	<ClCompile Include="VoxelRenderer\Scene\ChronoVoxelResolver.cpp">
+	<ClCompile Include="VoxelRenderer\Scene\SnesVoxelResolver.cpp">
 	  <Filter>Voxel Renderer\Scene</Filter>
 	</ClCompile>
-	<ClCompile Include="VoxelRenderer\Scene\ChronoVoxelResolverSupport.cpp">
+	<ClCompile Include="VoxelRenderer\Scene\SnesVoxelResolverSupport.cpp">
 	  <Filter>Voxel Renderer\Scene</Filter>
 	</ClCompile>
 	<ClCompile Include="VoxelRenderer\Compact\GpuTileAssetRegistry.cpp">
