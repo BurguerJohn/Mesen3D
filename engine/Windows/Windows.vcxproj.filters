@@ -1,0 +1,259 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+<Project ToolsVersion="4.0" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+  <ItemGroup>
+    <Filter Include="Source Files">
+      <UniqueIdentifier>{4FC737F1-C7A5-4376-A066-2A32D752A2FF}</UniqueIdentifier>
+      <Extensions>cpp;c;cc;cxx;def;odl;idl;hpj;bat;asm;asmx</Extensions>
+    </Filter>
+    <Filter Include="Header Files">
+      <UniqueIdentifier>{93995380-89BD-4b04-88EB-625FBE52EBFB}</UniqueIdentifier>
+      <Extensions>h;hh;hpp;hxx;hm;inl;inc;xsd</Extensions>
+    </Filter>
+	<Filter Include="Voxel Renderer">
+	  <UniqueIdentifier>{A9419B8C-52D7-4B70-A7E5-0191A6710001}</UniqueIdentifier>
+	</Filter>
+	<Filter Include="Voxel Renderer\Backend">
+	  <UniqueIdentifier>{A9419B8C-52D7-4B70-A7E5-0191A6710002}</UniqueIdentifier>
+	</Filter>
+	<Filter Include="Voxel Renderer\Backend\Shaders">
+	  <UniqueIdentifier>{A9419B8C-52D7-4B70-A7E5-0191A6710007}</UniqueIdentifier>
+	</Filter>
+	<Filter Include="Voxel Renderer\Compact">
+	  <UniqueIdentifier>{A9419B8C-52D7-4B70-A7E5-0191A6710003}</UniqueIdentifier>
+	</Filter>
+	<Filter Include="Voxel Renderer\Profile">
+	  <UniqueIdentifier>{A9419B8C-52D7-4B70-A7E5-0191A6710004}</UniqueIdentifier>
+	</Filter>
+	<Filter Include="Voxel Renderer\Runtime">
+	  <UniqueIdentifier>{A9419B8C-52D7-4B70-A7E5-0191A6710005}</UniqueIdentifier>
+	</Filter>
+	<Filter Include="Voxel Renderer\Scene">
+	  <UniqueIdentifier>{A9419B8C-52D7-4B70-A7E5-0191A6710006}</UniqueIdentifier>
+	</Filter>
+  </ItemGroup>
+  <ItemGroup>
+    <ClInclude Include="Common.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="Renderer.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="SoundManager.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="WindowsKeyManager.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="WindowsMouseManager.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="XInputManager.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="DirectInputManager.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="DirectXTK\BufferHelpers.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="DirectXTK\CommonStates.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="DirectXTK\DirectXHelpers.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="DirectXTK\SpriteBatch.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="DirectXTK\VertexTypes.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="DirectXTK\DemandCreate.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="DirectXTK\SharedResourcePool.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="DirectXTK\PlatformHelpers.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="DirectXTK\common.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="DirectXTK\AlignedNew.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+	<ClInclude Include="VoxelRenderer\Backend\DiligentVoxelRenderer.h">
+	  <Filter>Voxel Renderer\Backend</Filter>
+	</ClInclude>
+	<ClInclude Include="VoxelRenderer\Backend\DiligentVoxelBufferPolicy.h">
+	  <Filter>Voxel Renderer\Backend</Filter>
+	</ClInclude>
+	<ClInclude Include="VoxelRenderer\Backend\DiligentVoxelFaceStream.h">
+	  <Filter>Voxel Renderer\Backend</Filter>
+	</ClInclude>
+	<ClInclude Include="VoxelRenderer\Backend\DiligentVoxelGpuTypes.h">
+	  <Filter>Voxel Renderer\Backend</Filter>
+	</ClInclude>
+	<ClInclude Include="VoxelRenderer\Backend\DiligentVoxelMemoryTelemetry.h">
+	  <Filter>Voxel Renderer\Backend</Filter>
+	</ClInclude>
+	<ClInclude Include="VoxelRenderer\Backend\DiligentVoxelShaderSources.h">
+	  <Filter>Voxel Renderer\Backend\Shaders</Filter>
+	</ClInclude>
+	<ClInclude Include="VoxelRenderer\Backend\Shaders\DiligentVoxelShaders.inl">
+	  <Filter>Voxel Renderer\Backend\Shaders</Filter>
+	</ClInclude>
+	<ClInclude Include="VoxelRenderer\Backend\Shaders\InstancedVoxelShader.inl">
+	  <Filter>Voxel Renderer\Backend\Shaders</Filter>
+	</ClInclude>
+	<ClInclude Include="VoxelRenderer\Backend\Shaders\FxaaShader.inl">
+	  <Filter>Voxel Renderer\Backend\Shaders</Filter>
+	</ClInclude>
+	<ClInclude Include="VoxelRenderer\Backend\Shaders\VoxelGtaoShader.inl">
+	  <Filter>Voxel Renderer\Backend\Shaders</Filter>
+	</ClInclude>
+	<ClInclude Include="VoxelRenderer\Backend\Shaders\VoxelEnhancedPresentShader.inl">
+	  <Filter>Voxel Renderer\Backend\Shaders</Filter>
+	</ClInclude>
+	<ClInclude Include="VoxelRenderer\Backend\Shaders\ModelSliceShader.inl">
+	  <Filter>Voxel Renderer\Backend\Shaders</Filter>
+	</ClInclude>
+	<ClInclude Include="VoxelRenderer\Backend\PresentationResizeDebouncer.h">
+	  <Filter>Voxel Renderer\Backend</Filter>
+	</ClInclude>
+	<ClInclude Include="VoxelRenderer\Scene\ChronoVoxelResolver.h">
+	  <Filter>Voxel Renderer\Scene</Filter>
+	</ClInclude>
+	<ClInclude Include="VoxelRenderer\Scene\ChronoVoxelResolverSupport.h">
+	  <Filter>Voxel Renderer\Scene</Filter>
+	</ClInclude>
+	<ClInclude Include="VoxelRenderer\Compact\GpuTileAssetRegistry.h">
+	  <Filter>Voxel Renderer\Compact</Filter>
+	</ClInclude>
+	<ClInclude Include="VoxelRenderer\Compact\GpuTileFrameAssembler.h">
+	  <Filter>Voxel Renderer\Compact</Filter>
+	</ClInclude>
+	<ClInclude Include="VoxelRenderer\Compact\GpuTilePacketValidator.h">
+	  <Filter>Voxel Renderer\Compact</Filter>
+	</ClInclude>
+	<ClInclude Include="VoxelRenderer\Compact\GpuTileReferenceExpander.h">
+	  <Filter>Voxel Renderer\Compact</Filter>
+	</ClInclude>
+	<ClInclude Include="VoxelRenderer\Compact\GpuTileSceneTypes.h">
+	  <Filter>Voxel Renderer\Compact</Filter>
+	</ClInclude>
+	<ClInclude Include="VoxelRenderer\Runtime\VoxelRenderTypes.h">
+	  <Filter>Voxel Renderer\Runtime</Filter>
+	</ClInclude>
+	<ClInclude Include="VoxelRenderer\Runtime\VoxelDevelopmentPolicy.h">
+	  <Filter>Voxel Renderer\Runtime</Filter>
+	</ClInclude>
+	<ClInclude Include="VoxelRenderer\Runtime\GpuTelemetryWindow.h">
+	  <Filter>Voxel Renderer\Runtime</Filter>
+	</ClInclude>
+	<ClInclude Include="VoxelRenderer\Runtime\EnhancedQualityPolicy.h">
+	  <Filter>Voxel Renderer\Runtime</Filter>
+	</ClInclude>
+	<ClInclude Include="VoxelRenderer\Runtime\VoxelPathQualityStatus.h">
+	  <Filter>Voxel Renderer\Runtime</Filter>
+	</ClInclude>
+	<ClInclude Include="VoxelRenderer\Profile\VoxelProfileSettings.h">
+	  <Filter>Voxel Renderer\Profile</Filter>
+	</ClInclude>
+	<ClInclude Include="VoxelRenderer\Profile\VoxelProfileSettingsInternal.h">
+	  <Filter>Voxel Renderer\Profile</Filter>
+	</ClInclude>
+	<ClInclude Include="VoxelRenderer\Runtime\VoxelRuntimeStatus.h">
+	  <Filter>Voxel Renderer\Runtime</Filter>
+	</ClInclude>
+  </ItemGroup>
+  <ItemGroup>
+    <ClCompile Include="Renderer.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="SoundManager.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="WindowsKeyManager.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="WindowsMouseManager.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="XInputManager.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="DirectInputManager.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="DirectXTK\BufferHelpers.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="DirectXTK\CommonStates.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="DirectXTK\SpriteBatch.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="DirectXTK\VertexTypes.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="VoxelRenderer\Backend\DiligentVoxelRenderer.cpp">
+      <Filter>Voxel Renderer\Backend</Filter>
+    </ClCompile>
+	<ClCompile Include="VoxelRenderer\Backend\DiligentVoxelCompactRenderer.cpp">
+	  <Filter>Voxel Renderer\Backend</Filter>
+	</ClCompile>
+	<ClCompile Include="VoxelRenderer\Backend\DiligentVoxelGpuTiming.cpp">
+	  <Filter>Voxel Renderer\Backend</Filter>
+	</ClCompile>
+	<ClCompile Include="VoxelRenderer\Backend\DiligentVoxelEnhancedRenderer.cpp">
+	  <Filter>Voxel Renderer\Backend</Filter>
+	</ClCompile>
+	<ClCompile Include="VoxelRenderer\Backend\DiligentVoxelResources.cpp">
+	  <Filter>Voxel Renderer\Backend</Filter>
+	</ClCompile>
+	<ClCompile Include="VoxelRenderer\Backend\DiligentVoxelMemoryTelemetry.cpp">
+	  <Filter>Voxel Renderer\Backend</Filter>
+	</ClCompile>
+	<ClCompile Include="VoxelRenderer\Backend\DiligentVoxelShaderSources.cpp">
+	  <Filter>Voxel Renderer\Backend\Shaders</Filter>
+	</ClCompile>
+	<ClCompile Include="VoxelRenderer\Scene\ChronoVoxelResolver.cpp">
+	  <Filter>Voxel Renderer\Scene</Filter>
+	</ClCompile>
+	<ClCompile Include="VoxelRenderer\Scene\ChronoVoxelResolverSupport.cpp">
+	  <Filter>Voxel Renderer\Scene</Filter>
+	</ClCompile>
+	<ClCompile Include="VoxelRenderer\Compact\GpuTileAssetRegistry.cpp">
+	  <Filter>Voxel Renderer\Compact</Filter>
+	</ClCompile>
+	<ClCompile Include="VoxelRenderer\Compact\GpuTileFrameAssembler.cpp">
+	  <Filter>Voxel Renderer\Compact</Filter>
+	</ClCompile>
+	<ClCompile Include="VoxelRenderer\Compact\GpuTilePacketValidator.cpp">
+	  <Filter>Voxel Renderer\Compact</Filter>
+	</ClCompile>
+	<ClCompile Include="VoxelRenderer\Compact\GpuTileReferenceExpander.cpp">
+	  <Filter>Voxel Renderer\Compact</Filter>
+	</ClCompile>
+	<ClCompile Include="VoxelRenderer\Profile\VoxelProfileSettings.cpp">
+	  <Filter>Voxel Renderer\Profile</Filter>
+	</ClCompile>
+	<ClCompile Include="VoxelRenderer\Profile\VoxelProfileAssets.cpp">
+	  <Filter>Voxel Renderer\Profile</Filter>
+	</ClCompile>
+	<ClCompile Include="VoxelRenderer\Profile\VoxelProfileGpuRegistry.cpp">
+	  <Filter>Voxel Renderer\Profile</Filter>
+	</ClCompile>
+  </ItemGroup>
+  <ItemGroup>
+    <None Include="DirectXTK\SpriteEffect_SpritePixelShader.inc">
+      <Filter>Header Files</Filter>
+    </None>
+    <None Include="DirectXTK\SpriteEffect_SpriteVertexShader.inc">
+      <Filter>Header Files</Filter>
+    </None>
+  </ItemGroup>
+</Project>

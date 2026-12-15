@@ -1,0 +1,13 @@
+* text=auto
+*.cmd text eol=crlf
+*.py text eol=lf
+*.mesh binary
+*.ao3 binary
+*.bin binary
+*.npz binary
+*.mss binary
+*.mmo binary
+*.cso binary
+*.mp4 binary
+*.dll binary
+*.zip binary

@@ -1,0 +1,191 @@
+<Window
+	xmlns="https://github.com/avaloniaui"
+	xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+	xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+	xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+	xmlns:dvm="using:Mesen.Debugger.ViewModels"
+	mc:Ignorable="d"
+	d:DesignWidth="1000"
+	d:DesignHeight="650"
+	x:Class="Mesen.Debugger.Windows.VoxelObjInspectorWindow"
+	x:DataType="dvm:VoxelObjInspectorViewModel"
+	Width="1000"
+	Height="650"
+	MinWidth="760"
+	MinHeight="440"
+	Title="Voxel OBJ Inspector"
+	Icon="/Assets/PerfTracker.png"
+>
+	<Design.DataContext>
+		<dvm:VoxelObjInspectorViewModel />
+	</Design.DataContext>
+
+	<Grid Margin="6" RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto,*,Auto,220">
+		<Grid ColumnDefinitions="Auto,*,Auto,Auto,Auto,Auto,Auto" ColumnSpacing="8">
+			<TextBlock VerticalAlignment="Center" FontWeight="Bold" Text="SNES OBJ capture" />
+			<TextBlock Grid.Column="1" VerticalAlignment="Center" Text="{Binding Status}" />
+			<Button Grid.Column="2" Padding="10 4" Click="OnReloadProfileClick" Content="Reload profile" />
+			<CheckBox
+				Grid.Column="3"
+				VerticalAlignment="Center"
+				IsChecked="{Binding AutoExportElements, Mode=TwoWay}"
+				Content="Auto-export missing elements"
+			/>
+			<Button Grid.Column="4" Padding="10 4" Click="OnClearElementsClick" Content="Clear catalog" />
+			<Button Grid.Column="5" Padding="10 4" Click="OnCopySignatureClick" Content="Copy signature" />
+			<Button Grid.Column="6" Padding="10 4" Click="OnCopyRuleClick" Content="Copy rule JSON" />
+		</Grid>
+
+		<Grid Grid.Row="1" Margin="0 6 0 0" ColumnDefinitions="Auto,*" ColumnSpacing="8">
+			<TextBlock FontWeight="Bold" Text="Profile:" />
+			<StackPanel Grid.Column="1" Spacing="2">
+				<TextBlock Text="{Binding ProfileStatus}" TextWrapping="Wrap" />
+				<TextBlock FontSize="11" Text="{Binding HotReloadStatus}" TextWrapping="Wrap" />
+				<TextBlock FontSize="11" Text="{Binding CatalogStatus}" TextWrapping="Wrap" />
+			</StackPanel>
+		</Grid>
+
+		<Grid Grid.Row="2" Margin="0 2 0 5" ColumnDefinitions="Auto,*" ColumnSpacing="8">
+			<TextBlock FontWeight="Bold" Text="ROM SHA-1:" />
+			<TextBlock Grid.Column="1" FontFamily="Consolas" Text="{Binding RomSha1}" />
+		</Grid>
+
+		<Grid Grid.Row="3" Margin="0 0 0 5" ColumnDefinitions="Auto,*,Auto" ColumnSpacing="8">
+			<TextBlock FontWeight="Bold" Text="Native:" />
+			<TextBlock Grid.Column="1" Text="{Binding NativeRendererStatus}" TextWrapping="Wrap" />
+			<Button Grid.Column="2" Padding="10 4" Click="OnCopyDiagnosticsClick" Content="Copy diagnostics" />
+		</Grid>
+
+		<Grid Grid.Row="4" Margin="0 0 0 5" ColumnDefinitions="Auto,*,Auto" ColumnSpacing="8">
+			<TextBlock FontWeight="Bold" Text="Scene:" />
+			<StackPanel Grid.Column="1" Spacing="2">
+				<TextBlock FontFamily="Consolas" Text="{Binding SceneSignature}" />
+				<TextBlock Text="{Binding SceneStatus}" TextWrapping="Wrap" />
+			</StackPanel>
+			<Button Grid.Column="2" Padding="10 4" Click="OnCopySceneSignatureClick" Content="Copy BG frame hash" />
+		</Grid>
+
+		<Border Grid.Row="5" BorderBrush="Gray" BorderThickness="1" Padding="5" Margin="0 0 0 5">
+			<StackPanel Spacing="4">
+				<Grid ColumnDefinitions="Auto,70,Auto,70,Auto,70,Auto,75,Auto,Auto,Auto" ColumnSpacing="5">
+					<TextBlock VerticalAlignment="Center" FontWeight="Bold" Text="Perspective camera" />
+					<TextBox Grid.Column="1" Text="{Binding CameraYawDegrees, Mode=TwoWay}" />
+					<TextBlock Grid.Column="2" VerticalAlignment="Center" Text="yaw" />
+					<TextBox Grid.Column="3" Text="{Binding CameraPitchDegrees, Mode=TwoWay}" />
+					<TextBlock Grid.Column="4" VerticalAlignment="Center" Text="pitch" />
+					<TextBox Grid.Column="5" Text="{Binding CameraFieldOfViewDegrees, Mode=TwoWay}" />
+					<TextBlock Grid.Column="6" VerticalAlignment="Center" Text="FOV" />
+					<TextBox Grid.Column="7" Text="{Binding CameraDistance, Mode=TwoWay}" />
+					<Button Grid.Column="8" Padding="8 3" Click="OnApplyCameraClick" Content="Apply live" />
+					<Button Grid.Column="9" Padding="8 3" Click="OnClearCameraClick" Content="Clear live" />
+					<Button Grid.Column="10" Padding="8 3" Click="OnSaveCameraClick" Content="Save profile" />
+				</Grid>
+				<Grid ColumnDefinitions="Auto,70,Auto,70,Auto,70,Auto,70,Auto,70,Auto,70,Auto,70" ColumnSpacing="5">
+					<TextBlock VerticalAlignment="Center" Text="near" />
+					<TextBox Grid.Column="1" Text="{Binding CameraNearPlane, Mode=TwoWay}" />
+					<TextBlock Grid.Column="2" VerticalAlignment="Center" Text="far" />
+					<TextBox Grid.Column="3" Text="{Binding CameraFarPlane, Mode=TwoWay}" />
+					<TextBlock Grid.Column="4" VerticalAlignment="Center" Text="target X" />
+					<TextBox Grid.Column="5" Text="{Binding CameraTargetX, Mode=TwoWay}" />
+					<TextBlock Grid.Column="6" VerticalAlignment="Center" Text="target Y" />
+					<TextBox Grid.Column="7" Text="{Binding CameraTargetY, Mode=TwoWay}" />
+					<TextBlock Grid.Column="8" VerticalAlignment="Center" Text="target Z" />
+					<TextBox Grid.Column="9" Text="{Binding CameraTargetZ, Mode=TwoWay}" />
+				</Grid>
+			</StackPanel>
+		</Border>
+
+		<Grid Grid.Row="6" RowDefinitions="Auto,*">
+			<Border BorderBrush="Gray" BorderThickness="1" Padding="5 3">
+				<Grid ColumnDefinitions="55,120,65,65,75,110,*,300" ColumnSpacing="5">
+					<TextBlock FontWeight="Bold" Text="OAM" />
+					<TextBlock Grid.Column="1" FontWeight="Bold" Text="Bounds" />
+					<TextBlock Grid.Column="2" FontWeight="Bold" Text="Pixels" />
+					<TextBlock Grid.Column="3" FontWeight="Bold" Text="Palette" />
+					<TextBlock Grid.Column="4" FontWeight="Bold" Text="Priority" />
+					<TextBlock Grid.Column="5" FontWeight="Bold" Text="Canonical" />
+					<TextBlock Grid.Column="6" FontWeight="Bold" Text="Signature" />
+					<TextBlock Grid.Column="7" FontWeight="Bold" Text="Rule" />
+				</Grid>
+			</Border>
+
+			<ListBox
+				Grid.Row="1"
+				ItemsSource="{Binding Objects}"
+				SelectedItem="{Binding SelectedObject, Mode=TwoWay}"
+			>
+				<ListBox.ItemTemplate>
+					<DataTemplate x:DataType="dvm:VoxelObjInspectorItem">
+						<Grid ColumnDefinitions="55,120,65,65,75,110,*,300" ColumnSpacing="5" Margin="2">
+							<TextBlock Text="{Binding OamIndex}" />
+							<TextBlock Grid.Column="1" Text="{Binding Bounds}" />
+							<TextBlock Grid.Column="2" Text="{Binding PixelCount}" />
+							<TextBlock Grid.Column="3" Text="{Binding Palette}" />
+							<TextBlock Grid.Column="4" Text="{Binding Priority}" />
+							<TextBlock Grid.Column="5" Text="{Binding Transform}" />
+							<TextBlock Grid.Column="6" FontFamily="Consolas" Text="{Binding Signature}" TextTrimming="CharacterEllipsis" />
+							<TextBlock
+								Grid.Column="7"
+								Text="{Binding MatchStatus}"
+								TextTrimming="CharacterEllipsis"
+								ToolTip.Tip="{Binding MatchStatus}"
+							/>
+						</Grid>
+					</DataTemplate>
+				</ListBox.ItemTemplate>
+			</ListBox>
+		</Grid>
+
+		<GridSplitter Grid.Row="7" HorizontalAlignment="Stretch" Margin="0 4" />
+
+		<Grid Grid.Row="8" ColumnDefinitions="2*,3*" ColumnSpacing="8">
+			<StackPanel Spacing="5">
+				<TextBlock FontWeight="Bold" Text="Selected canonical OBJ" />
+				<Grid ColumnDefinitions="Auto,*" RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto" ColumnSpacing="8">
+					<TextBlock Text="OAM:" />
+					<TextBlock Grid.Column="1" Text="{Binding SelectedObject.OamIndex}" />
+					<TextBlock Grid.Row="1" Text="Bounds:" />
+					<TextBlock Grid.Row="1" Grid.Column="1" Text="{Binding SelectedObject.Bounds}" />
+					<TextBlock Grid.Row="2" Text="Transform:" />
+					<TextBlock Grid.Row="2" Grid.Column="1" Text="{Binding SelectedObject.Transform}" />
+					<TextBlock Grid.Row="3" Text="Match:" />
+					<TextBlock Grid.Row="3" Grid.Column="1" Text="{Binding SelectedObject.MatchStatus}" />
+					<TextBlock Grid.Row="4" Text="Rule ID:" />
+					<TextBox
+						Grid.Row="4"
+						Grid.Column="1"
+						IsReadOnly="True"
+						Text="{Binding SelectedObject.RuleId}"
+						TextWrapping="Wrap"
+					/>
+					<TextBlock Grid.Row="5" Text="Signature:" />
+					<TextBox
+						Grid.Row="5"
+						Grid.Column="1"
+						FontFamily="Consolas"
+						IsReadOnly="True"
+						Text="{Binding SelectedObject.Signature}"
+						TextWrapping="Wrap"
+					/>
+					<TextBlock Grid.Row="6" Text="Voxel model:" />
+					<TextBlock Grid.Row="6" Grid.Column="1" Text="{Binding SelectedObject.VoxelStatus}" TextWrapping="Wrap" />
+					<TextBlock Grid.Row="7" Text="Bump map:" />
+					<TextBlock Grid.Row="7" Grid.Column="1" FontSize="11" Text="{Binding SelectedObject.BumpMapPath}" TextWrapping="Wrap" />
+				</Grid>
+				<TextBlock Margin="0 8 0 0" FontWeight="Bold" Text="Profile path" />
+				<TextBlock FontSize="11" Text="{Binding ProfilePath}" TextWrapping="Wrap" />
+			</StackPanel>
+
+			<Border Grid.Column="1" BorderBrush="Gray" BorderThickness="1" Padding="5">
+				<ScrollViewer HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Auto">
+					<TextBlock
+						FontFamily="Consolas"
+						FontSize="10"
+						LineHeight="10"
+						Text="{Binding SelectedObject.AsciiPreview}"
+					/>
+				</ScrollViewer>
+			</Border>
+		</Grid>
+	</Grid>
+</Window>

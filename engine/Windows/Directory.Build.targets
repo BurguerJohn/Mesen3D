@@ -1,0 +1,28 @@
+<Project xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+  <PropertyGroup Condition="'$(MSBuildProjectName)' == 'Windows'">
+    <VoxelShaderGeneratedDirectory>$(IntDir)Generated\VoxelShaders\</VoxelShaderGeneratedDirectory>
+    <VoxelShaderBytecodeOutput>$(VoxelShaderGeneratedDirectory)VoxelShaderBytecode.inl</VoxelShaderBytecodeOutput>
+  </PropertyGroup>
+
+  <ItemDefinitionGroup Condition="'$(MSBuildProjectName)' == 'Windows'">
+    <ClCompile>
+      <AdditionalIncludeDirectories>$(VoxelShaderGeneratedDirectory);%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+    </ClCompile>
+  </ItemDefinitionGroup>
+
+  <ItemGroup Condition="'$(MSBuildProjectName)' == 'Windows'">
+    <ClCompile Include="VoxelRenderer\Backend\DiligentVoxelShaderBytecode.cpp" />
+    <ClCompile Update="Renderer.cpp">
+      <ForcedIncludeFiles>$(ProjectDir)VoxelRenderer\Backend\VoxelPresentationFrameHook.h;%(ForcedIncludeFiles)</ForcedIncludeFiles>
+    </ClCompile>
+  </ItemGroup>
+
+  <Target Name="GenerateVoxelShaderBytecode"
+          Condition="'$(MSBuildProjectName)' == 'Windows'"
+          BeforeTargets="ClCompile"
+		  Inputs="$(ProjectDir)..\Tools\GenerateVoxelShaderBytecode.ps1;$(ProjectDir)VoxelRenderer\Backend\Shaders\InstancedVoxelShader.inl;$(ProjectDir)VoxelRenderer\Backend\Shaders\FxaaShader.inl;$(ProjectDir)VoxelRenderer\Backend\Shaders\VoxelGtaoShader.inl;$(ProjectDir)VoxelRenderer\Backend\Shaders\VoxelVolumetricShader.inl;$(ProjectDir)VoxelRenderer\Backend\Shaders\VoxelEnhancedPresentShader.inl;$(ProjectDir)VoxelRenderer\Backend\Shaders\ModelSliceShader.inl"
+          Outputs="$(VoxelShaderBytecodeOutput)">
+    <MakeDir Directories="$(VoxelShaderGeneratedDirectory)" />
+    <Exec Command="&quot;$(SystemRoot)\System32\WindowsPowerShell\v1.0\powershell.exe&quot; -NoProfile -ExecutionPolicy Bypass -File &quot;$(ProjectDir)..\Tools\GenerateVoxelShaderBytecode.ps1&quot; -OutputPath &quot;$(VoxelShaderBytecodeOutput)&quot;" />
+  </Target>
+</Project>

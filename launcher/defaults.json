@@ -1,0 +1,12 @@
+{
+  "Video": {"UseSoftwareRenderer": true, "AspectRatio": "NoStretching", "UseBilinearInterpolation": false},
+  "Snes": {
+    "RamPowerOnState": "AllZeros",
+    "DisableFrameSkipping": true,
+    "Port1": {
+      "Type": "SnesController",
+      "Mapping1": {"A":67, "B":69, "X":62, "Y":44, "L":60, "R":66, "Up":24, "Down":26, "Left":23, "Right":25, "Start":6, "Select":18}
+    }
+  },
+  "Preferences": {"PauseWhenInBackground": false}
+}

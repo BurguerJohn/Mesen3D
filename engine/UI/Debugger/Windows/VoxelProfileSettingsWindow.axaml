@@ -1,0 +1,649 @@
+<Window
+	xmlns="https://github.com/avaloniaui"
+	xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+	xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+	xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+	xmlns:dvm="using:Mesen.Debugger.ViewModels"
+	mc:Ignorable="d"
+	d:DesignWidth="900"
+	d:DesignHeight="720"
+	x:Class="Mesen.Debugger.Windows.VoxelProfileSettingsWindow"
+	x:DataType="dvm:VoxelProfileSettingsViewModel"
+	Width="900"
+	Height="720"
+	MinWidth="720"
+	MinHeight="520"
+	Title="Voxel Profile Settings"
+	Icon="/Assets/Settings.png"
+>
+	<Design.DataContext>
+		<dvm:VoxelProfileSettingsViewModel />
+	</Design.DataContext>
+
+	<Grid Margin="8" RowDefinitions="Auto,Auto,*,Auto">
+		<Grid ColumnDefinitions="Auto,*,Auto,Auto,Auto" ColumnSpacing="8">
+			<CheckBox
+				VerticalAlignment="Center"
+				IsChecked="{Binding LivePreviewEnabled, Mode=TwoWay}"
+				Click="OnLivePreviewClick"
+				Content="Live preview"
+			/>
+			<TextBlock
+				Grid.Column="1"
+				VerticalAlignment="Center"
+				Text="{Binding Status}"
+				TextWrapping="Wrap"
+			/>
+			<Button Grid.Column="2" Padding="14 5" Command="{Binding ApplyDioramaPresetCommand}" Content="Diorama preset" ToolTip.Tip="Applies the project-balanced deterministic raster look in memory, including stable soft shadows and hybrid ambient occlusion." />
+			<Button Grid.Column="3" Padding="14 5" Click="OnReloadClick" Content="Reload" />
+			<Button Grid.Column="4" Padding="18 5" Click="OnSaveClick" Content="Save profile.json" />
+		</Grid>
+
+		<Border Grid.Row="1" Margin="0 7 0 7" Padding="6 4" BorderBrush="Gray" BorderThickness="1">
+			<Grid ColumnDefinitions="Auto,*,Auto,150" ColumnSpacing="8">
+				<TextBlock FontWeight="Bold" Text="Profile:" />
+				<TextBlock Grid.Column="1" FontFamily="Consolas" FontSize="11" Text="{Binding ProfilePath}" TextWrapping="Wrap" />
+				<TextBlock Grid.Column="2" VerticalAlignment="Center" FontWeight="Bold" Text="Runtime mode:" />
+				<ComboBox Grid.Column="3" SelectedIndex="{Binding RuntimeModeOptionIndex, Mode=TwoWay}" ToolTip.Tip="Production permits recovery fallbacks. Development aborts immediately when voxel rendering would degrade, omit geometry, or disable a requested effect.">
+					<ComboBoxItem Content="Production" />
+					<ComboBoxItem Content="Development" />
+				</ComboBox>
+			</Grid>
+		</Border>
+
+		<TabControl Grid.Row="2">
+			<TabItem Header="Rendering">
+				<ScrollViewer HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
+				<StackPanel Margin="8" Spacing="8">
+					<TextBlock Text="Post antialiasing is applied only to the final 3D voxel image. FXAA smooths visible edges with one inexpensive pass." TextWrapping="Wrap" />
+					<Border Padding="8" BorderBrush="Gray" BorderThickness="1">
+						<Grid ColumnDefinitions="190,220,*" ColumnSpacing="8">
+							<TextBlock VerticalAlignment="Center" Text="Post antialiasing" />
+							<ComboBox Grid.Column="1" SelectedIndex="{Binding AntiAliasingOptionIndex, Mode=TwoWay}">
+								<ComboBoxItem Content="Off" />
+								<ComboBoxItem Content="FXAA" />
+							</ComboBox>
+							<TextBlock Grid.Column="2" VerticalAlignment="Center" Opacity="0.75" Text="FXAA replaces the older 2x/4x MSAA path and uses much less GPU memory and bandwidth." TextWrapping="Wrap" />
+						</Grid>
+					</Border>
+					<Border Padding="8" BorderBrush="Gray" BorderThickness="1">
+						<Grid ColumnDefinitions="190,140,170,140,*" ColumnSpacing="8">
+							<TextBlock VerticalAlignment="Center" Text="Internal resolution" />
+							<ComboBox Grid.Column="1" SelectedIndex="{Binding InternalResolutionScaleOptionIndex, Mode=TwoWay}" ToolTip.Tip="Rasterizes geometry at a larger internal target before reducing it to the emulator output.">
+								<ComboBoxItem Content="1x" />
+								<ComboBoxItem Content="2x" />
+								<ComboBoxItem Content="4x" />
+							</ComboBox>
+							<TextBlock Grid.Column="2" VerticalAlignment="Center" Text="Downsample filter" />
+							<ComboBox Grid.Column="3" SelectedIndex="{Binding DownsampleFilterOptionIndex, Mode=TwoWay}">
+								<ComboBoxItem Content="Area box" />
+								<ComboBoxItem Content="Nearest" />
+							</ComboBox>
+							<TextBlock Grid.Column="4" VerticalAlignment="Center" Opacity="0.75" Text="Area box averages every 2x2 or 4x4 internal sample and is intended to reduce distant voxel shimmer. Nearest preserves harder pixels." TextWrapping="Wrap" />
+						</Grid>
+					</Border>
+					<Border Padding="8" BorderBrush="Gray" BorderThickness="1">
+						<StackPanel Spacing="7">
+							<TextBlock FontWeight="Bold" Text="Primary visibility ordering" />
+							<TextBlock Opacity="0.75" Text="Combines each source pixel's original SNES composition priority with 3D camera distance. It affects visible surfaces only; shadows, GI and reflections continue to use real geometry." TextWrapping="Wrap" />
+							<Grid ColumnDefinitions="190,180,220,110,*" ColumnSpacing="8">
+								<TextBlock VerticalAlignment="Center" Text="Ordering mode" />
+								<ComboBox Grid.Column="1" SelectedIndex="{Binding VisibilityOrderingOptionIndex, Mode=TwoWay}">
+									<ComboBoxItem Content="Camera depth" />
+									<ComboBoxItem Content="Hybrid: SNES + depth" />
+									<ComboBoxItem Content="SNES priority" />
+									<ComboBoxItem Content="Source depth + SNES" />
+								</ComboBox>
+								<TextBlock Grid.Column="2" IsEnabled="{Binding IsHybridVisibility}" VerticalAlignment="Center" Text="Priority advantage (voxels / level)" />
+								<NumericUpDown Grid.Column="3" IsEnabled="{Binding IsHybridVisibility}" Minimum="0" Maximum="32" Increment="0.25" FormatString="0.##" Value="{Binding PriorityAdvantageVoxelsPerLevel, Mode=TwoWay}" />
+							</Grid>
+							<TextBlock FontFamily="Consolas" FontSize="11" Text="{Binding VisibilityOrderingStatus}" TextWrapping="Wrap" />
+						</StackPanel>
+					</Border>
+					<Border Padding="8" BorderBrush="Gray" BorderThickness="1">
+						<StackPanel Spacing="7">
+							<TextBlock FontWeight="Bold" Text="Whole-layer offsets" />
+							<TextBlock Opacity="0.75" Text="Moves BG1-BG4 or every OBJ throughout the game. Values are SNES voxel units and add to each 8x8 element's own offset; local pivot rotations move with the layer." TextWrapping="Wrap" />
+							<Grid ColumnDefinitions="70,90,20,90,20,90,20,*" ColumnSpacing="6">
+								<TextBlock VerticalAlignment="Center" FontWeight="Bold" Text="BG1" />
+								<NumericUpDown Grid.Column="1" Minimum="-4096" Maximum="4096" Increment="0.25" FormatString="0.###" Value="{Binding Bg1LayerOffsetX, Mode=TwoWay}" />
+								<TextBlock Grid.Column="2" VerticalAlignment="Center" Text="X" />
+								<NumericUpDown Grid.Column="3" Minimum="-4096" Maximum="4096" Increment="0.25" FormatString="0.###" Value="{Binding Bg1LayerOffsetY, Mode=TwoWay}" />
+								<TextBlock Grid.Column="4" VerticalAlignment="Center" Text="Y" />
+								<NumericUpDown Grid.Column="5" Minimum="-4096" Maximum="4096" Increment="0.25" FormatString="0.###" Value="{Binding Bg1LayerOffsetZ, Mode=TwoWay}" />
+								<TextBlock Grid.Column="6" VerticalAlignment="Center" Text="Z" />
+							</Grid>
+							<Grid ColumnDefinitions="70,90,20,90,20,90,20,*" ColumnSpacing="6">
+								<TextBlock VerticalAlignment="Center" FontWeight="Bold" Text="BG2" />
+								<NumericUpDown Grid.Column="1" Minimum="-4096" Maximum="4096" Increment="0.25" FormatString="0.###" Value="{Binding Bg2LayerOffsetX, Mode=TwoWay}" />
+								<TextBlock Grid.Column="2" VerticalAlignment="Center" Text="X" />
+								<NumericUpDown Grid.Column="3" Minimum="-4096" Maximum="4096" Increment="0.25" FormatString="0.###" Value="{Binding Bg2LayerOffsetY, Mode=TwoWay}" />
+								<TextBlock Grid.Column="4" VerticalAlignment="Center" Text="Y" />
+								<NumericUpDown Grid.Column="5" Minimum="-4096" Maximum="4096" Increment="0.25" FormatString="0.###" Value="{Binding Bg2LayerOffsetZ, Mode=TwoWay}" />
+								<TextBlock Grid.Column="6" VerticalAlignment="Center" Text="Z" />
+							</Grid>
+							<Grid ColumnDefinitions="70,90,20,90,20,90,20,*" ColumnSpacing="6">
+								<TextBlock VerticalAlignment="Center" FontWeight="Bold" Text="BG3" />
+								<NumericUpDown Grid.Column="1" Minimum="-4096" Maximum="4096" Increment="0.25" FormatString="0.###" Value="{Binding Bg3LayerOffsetX, Mode=TwoWay}" />
+								<TextBlock Grid.Column="2" VerticalAlignment="Center" Text="X" />
+								<NumericUpDown Grid.Column="3" Minimum="-4096" Maximum="4096" Increment="0.25" FormatString="0.###" Value="{Binding Bg3LayerOffsetY, Mode=TwoWay}" />
+								<TextBlock Grid.Column="4" VerticalAlignment="Center" Text="Y" />
+								<NumericUpDown Grid.Column="5" Minimum="-4096" Maximum="4096" Increment="0.25" FormatString="0.###" Value="{Binding Bg3LayerOffsetZ, Mode=TwoWay}" />
+								<TextBlock Grid.Column="6" VerticalAlignment="Center" Text="Z" />
+							</Grid>
+							<Grid ColumnDefinitions="70,90,20,90,20,90,20,*" ColumnSpacing="6">
+								<TextBlock VerticalAlignment="Center" FontWeight="Bold" Text="BG4" />
+								<NumericUpDown Grid.Column="1" Minimum="-4096" Maximum="4096" Increment="0.25" FormatString="0.###" Value="{Binding Bg4LayerOffsetX, Mode=TwoWay}" />
+								<TextBlock Grid.Column="2" VerticalAlignment="Center" Text="X" />
+								<NumericUpDown Grid.Column="3" Minimum="-4096" Maximum="4096" Increment="0.25" FormatString="0.###" Value="{Binding Bg4LayerOffsetY, Mode=TwoWay}" />
+								<TextBlock Grid.Column="4" VerticalAlignment="Center" Text="Y" />
+								<NumericUpDown Grid.Column="5" Minimum="-4096" Maximum="4096" Increment="0.25" FormatString="0.###" Value="{Binding Bg4LayerOffsetZ, Mode=TwoWay}" />
+								<TextBlock Grid.Column="6" VerticalAlignment="Center" Text="Z" />
+							</Grid>
+							<Grid ColumnDefinitions="70,90,20,90,20,90,20,*" ColumnSpacing="6">
+								<TextBlock VerticalAlignment="Center" FontWeight="Bold" Text="OBJ" />
+								<NumericUpDown Grid.Column="1" Minimum="-4096" Maximum="4096" Increment="0.25" FormatString="0.###" Value="{Binding ObjLayerOffsetX, Mode=TwoWay}" />
+								<TextBlock Grid.Column="2" VerticalAlignment="Center" Text="X" />
+								<NumericUpDown Grid.Column="3" Minimum="-4096" Maximum="4096" Increment="0.25" FormatString="0.###" Value="{Binding ObjLayerOffsetY, Mode=TwoWay}" />
+								<TextBlock Grid.Column="4" VerticalAlignment="Center" Text="Y" />
+								<NumericUpDown Grid.Column="5" Minimum="-4096" Maximum="4096" Increment="0.25" FormatString="0.###" Value="{Binding ObjLayerOffsetZ, Mode=TwoWay}" />
+								<TextBlock Grid.Column="6" VerticalAlignment="Center" Text="Z" />
+							</Grid>
+						</StackPanel>
+					</Border>
+				</StackPanel>
+				</ScrollViewer>
+			</TabItem>
+
+			<TabItem Header="Visual effects">
+				<ScrollViewer HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
+					<StackPanel Margin="8" Spacing="8">
+						<TextBlock Text="Environment, stable soft directional shadows, hybrid ambient occlusion, surface shaping, bloom and grading use the deterministic Cuboids raster pipeline. Path light transport is retired." TextWrapping="Wrap" />
+
+						<Border Padding="8" BorderBrush="Gray" BorderThickness="1">
+							<StackPanel Spacing="7">
+								<CheckBox IsChecked="{Binding EnvironmentEnabled, Mode=TwoWay}" Content="Procedural environment lighting" FontWeight="Bold" />
+								<Grid ColumnDefinitions="170,80,20,80,20,80,20" ColumnSpacing="6">
+									<TextBlock VerticalAlignment="Center" Text="Sky RGB" />
+									<NumericUpDown Grid.Column="1" Minimum="0" Maximum="16" Increment="0.02" FormatString="0.###" Value="{Binding SkyColorR, Mode=TwoWay}" />
+									<TextBlock Grid.Column="2" VerticalAlignment="Center" Text="R" />
+									<NumericUpDown Grid.Column="3" Minimum="0" Maximum="16" Increment="0.02" FormatString="0.###" Value="{Binding SkyColorG, Mode=TwoWay}" />
+									<TextBlock Grid.Column="4" VerticalAlignment="Center" Text="G" />
+									<NumericUpDown Grid.Column="5" Minimum="0" Maximum="16" Increment="0.02" FormatString="0.###" Value="{Binding SkyColorB, Mode=TwoWay}" />
+									<TextBlock Grid.Column="6" VerticalAlignment="Center" Text="B" />
+								</Grid>
+								<Grid ColumnDefinitions="170,80,20,80,20,80,20" ColumnSpacing="6">
+									<TextBlock VerticalAlignment="Center" Text="Horizon RGB" />
+									<NumericUpDown Grid.Column="1" Minimum="0" Maximum="16" Increment="0.02" FormatString="0.###" Value="{Binding HorizonColorR, Mode=TwoWay}" />
+									<TextBlock Grid.Column="2" VerticalAlignment="Center" Text="R" />
+									<NumericUpDown Grid.Column="3" Minimum="0" Maximum="16" Increment="0.02" FormatString="0.###" Value="{Binding HorizonColorG, Mode=TwoWay}" />
+									<TextBlock Grid.Column="4" VerticalAlignment="Center" Text="G" />
+									<NumericUpDown Grid.Column="5" Minimum="0" Maximum="16" Increment="0.02" FormatString="0.###" Value="{Binding HorizonColorB, Mode=TwoWay}" />
+									<TextBlock Grid.Column="6" VerticalAlignment="Center" Text="B" />
+								</Grid>
+								<Grid ColumnDefinitions="170,80,20,80,20,80,20" ColumnSpacing="6">
+									<TextBlock VerticalAlignment="Center" Text="Ground RGB" />
+									<NumericUpDown Grid.Column="1" Minimum="0" Maximum="16" Increment="0.02" FormatString="0.###" Value="{Binding GroundColorR, Mode=TwoWay}" />
+									<TextBlock Grid.Column="2" VerticalAlignment="Center" Text="R" />
+									<NumericUpDown Grid.Column="3" Minimum="0" Maximum="16" Increment="0.02" FormatString="0.###" Value="{Binding GroundColorG, Mode=TwoWay}" />
+									<TextBlock Grid.Column="4" VerticalAlignment="Center" Text="G" />
+									<NumericUpDown Grid.Column="5" Minimum="0" Maximum="16" Increment="0.02" FormatString="0.###" Value="{Binding GroundColorB, Mode=TwoWay}" />
+									<TextBlock Grid.Column="6" VerticalAlignment="Center" Text="B" />
+								</Grid>
+								<Grid ColumnDefinitions="170,100,70,100,70,100,*" ColumnSpacing="7">
+									<TextBlock VerticalAlignment="Center" Text="Environment / sun" />
+									<NumericUpDown Grid.Column="1" Minimum="0" Maximum="16" Increment="0.02" FormatString="0.###" Value="{Binding EnvironmentIntensity, Mode=TwoWay}" />
+									<TextBlock Grid.Column="2" VerticalAlignment="Center" Text="Intensity" />
+									<NumericUpDown Grid.Column="3" Minimum="0" Maximum="64" Increment="0.02" FormatString="0.###" Value="{Binding SunDiskIntensity, Mode=TwoWay}" />
+									<TextBlock Grid.Column="4" VerticalAlignment="Center" Text="Sun" />
+									<NumericUpDown Grid.Column="5" Minimum="0.05" Maximum="30" Increment="0.1" FormatString="0.##" Value="{Binding EnvironmentSunAngularRadiusDegrees, Mode=TwoWay}" />
+									<TextBlock Grid.Column="6" VerticalAlignment="Center" Text="Sun radius (degrees)" />
+								</Grid>
+							</StackPanel>
+						</Border>
+
+						<Border Padding="8" BorderBrush="Gray" BorderThickness="1">
+							<StackPanel Spacing="7">
+								<CheckBox IsChecked="{Binding VolumetricLightingEnabled, Mode=TwoWay}" Content="Volumetric light" FontWeight="Bold" />
+								<TextBlock Opacity="0.75" Text="World-space fog reveals light shafts from the directional shadow map. It runs at the internal SNES resolution and is filtered without temporal history." TextWrapping="Wrap" />
+								<Grid IsEnabled="{Binding VolumetricLightingEnabled}" ColumnDefinitions="220,100,80,100,*" ColumnSpacing="8">
+									<TextBlock VerticalAlignment="Center" Text="Scattering / density" />
+									<NumericUpDown Grid.Column="1" Minimum="0" Maximum="2" Increment="0.02" FormatString="0.00" Value="{Binding VolumetricScatteringStrength, Mode=TwoWay}" />
+									<TextBlock Grid.Column="2" VerticalAlignment="Center" Text="Strength" />
+									<NumericUpDown Grid.Column="3" Minimum="0" Maximum="1" Increment="0.01" FormatString="0.00" Value="{Binding VolumetricDensity, Mode=TwoWay}" />
+									<TextBlock Grid.Column="4" VerticalAlignment="Center" Text="Density" />
+								</Grid>
+								<Grid IsEnabled="{Binding VolumetricLightingEnabled}" ColumnDefinitions="220,100,80,110,*" ColumnSpacing="8">
+									<TextBlock VerticalAlignment="Center" Text="Directional response" />
+									<NumericUpDown Grid.Column="1" Minimum="0" Maximum="0.9" Increment="0.02" FormatString="0.00" Value="{Binding VolumetricAnisotropy, Mode=TwoWay}" />
+									<TextBlock Grid.Column="2" VerticalAlignment="Center" Text="Anisotropy" />
+									<NumericUpDown Grid.Column="3" Minimum="16" Maximum="2048" Increment="8" FormatString="0" Value="{Binding VolumetricMaxDistanceVoxels, Mode=TwoWay}" />
+									<TextBlock Grid.Column="4" VerticalAlignment="Center" Text="Maximum distance (voxels)" />
+								</Grid>
+								<Grid IsEnabled="{Binding VolumetricLightingEnabled}" ColumnDefinitions="220,100,80,100,70,100,*" ColumnSpacing="8">
+									<TextBlock VerticalAlignment="Center" Text="World-space fog motion" />
+									<NumericUpDown Grid.Column="1" Minimum="0" Maximum="1" Increment="0.01" FormatString="0.00" Value="{Binding VolumetricNoiseStrength, Mode=TwoWay}" />
+									<TextBlock Grid.Column="2" VerticalAlignment="Center" Text="Variation" />
+									<NumericUpDown Grid.Column="3" Minimum="8" Maximum="1024" Increment="4" FormatString="0" Value="{Binding VolumetricNoiseScaleVoxels, Mode=TwoWay}" />
+									<TextBlock Grid.Column="4" VerticalAlignment="Center" Text="Scale" />
+									<NumericUpDown Grid.Column="5" Minimum="0" Maximum="16" Increment="0.05" FormatString="0.00" Value="{Binding VolumetricNoiseSpeedVoxelsPerSecond, Mode=TwoWay}" />
+									<TextBlock Grid.Column="6" VerticalAlignment="Center" Text="Voxels / second" />
+								</Grid>
+							</StackPanel>
+						</Border>
+
+						<Border Padding="8" BorderBrush="Gray" BorderThickness="1">
+							<StackPanel Spacing="7">
+								<TextBlock FontWeight="Bold" Text="Living light" />
+								<TextBlock Opacity="0.75" Text="Painted emission can pulse gently, while a subtle depth haze keeps distant voxel layers readable without changing SNES visibility or gameplay." TextWrapping="Wrap" />
+								<Grid ColumnDefinitions="220,100,80,100,*" ColumnSpacing="8">
+									<CheckBox VerticalAlignment="Center" IsChecked="{Binding EmissionFlickerEnabled, Mode=TwoWay}" Content="Painted emission flicker" />
+									<NumericUpDown Grid.Column="1" IsEnabled="{Binding EmissionFlickerEnabled}" Minimum="0" Maximum="0.25" Increment="0.005" FormatString="0.000" Value="{Binding EmissionFlickerStrength, Mode=TwoWay}" />
+									<TextBlock Grid.Column="2" VerticalAlignment="Center" Text="Strength" />
+									<NumericUpDown Grid.Column="3" IsEnabled="{Binding EmissionFlickerEnabled}" Minimum="0" Maximum="16" Increment="0.05" FormatString="0.00" Value="{Binding EmissionFlickerSpeedHz, Mode=TwoWay}" />
+									<TextBlock Grid.Column="4" VerticalAlignment="Center" Text="Cycles / second" />
+								</Grid>
+								<Grid ColumnDefinitions="220,100,80,100,*" ColumnSpacing="8">
+									<CheckBox VerticalAlignment="Center" IsChecked="{Binding AerialPerspectiveEnabled, Mode=TwoWay}" Content="Subtle aerial perspective" />
+									<NumericUpDown Grid.Column="1" IsEnabled="{Binding AerialPerspectiveEnabled}" Minimum="0" Maximum="0.25" Increment="0.01" FormatString="0.00" Value="{Binding AerialPerspectiveStrength, Mode=TwoWay}" />
+									<TextBlock Grid.Column="2" VerticalAlignment="Center" Text="Strength" />
+									<NumericUpDown Grid.Column="3" IsEnabled="{Binding AerialPerspectiveEnabled}" Minimum="0" Maximum="95" Increment="1" FormatString="0" Value="{Binding AerialPerspectiveStartPercent, Mode=TwoWay}" />
+									<TextBlock Grid.Column="4" VerticalAlignment="Center" Text="Start (% of camera depth)" />
+								</Grid>
+								<Grid IsEnabled="{Binding AerialPerspectiveEnabled}" ColumnDefinitions="220,100,*" ColumnSpacing="8">
+									<TextBlock VerticalAlignment="Center" Text="Aerial fade end" />
+									<NumericUpDown Grid.Column="1" Minimum="5" Maximum="100" Increment="1" FormatString="0" Value="{Binding AerialPerspectiveEndPercent, Mode=TwoWay}" />
+									<TextBlock Grid.Column="2" VerticalAlignment="Center" Text="% of camera depth; keep at least 5% beyond the start." />
+								</Grid>
+							</StackPanel>
+						</Border>
+
+						<Border Padding="8" BorderBrush="Gray" BorderThickness="1">
+							<StackPanel Spacing="7">
+								<TextBlock FontWeight="Bold" Text="Voxel surface" />
+								<Grid ColumnDefinitions="220,100,70,100,*" ColumnSpacing="8">
+									<CheckBox VerticalAlignment="Center" IsChecked="{Binding MicroBevelEnabled, Mode=TwoWay}" Content="Exposed-edge microbevel" />
+									<NumericUpDown Grid.Column="1" Minimum="0" Maximum="0.49" Increment="0.01" FormatString="0.###" Value="{Binding MicroBevelWidthVoxels, Mode=TwoWay}" />
+									<TextBlock Grid.Column="2" VerticalAlignment="Center" Text="Width (voxels)" />
+									<NumericUpDown Grid.Column="3" Minimum="0" Maximum="2" Increment="0.02" FormatString="0.###" Value="{Binding MicroBevelStrength, Mode=TwoWay}" />
+									<TextBlock Grid.Column="4" VerticalAlignment="Center" Text="Strength" />
+								</Grid>
+								<Grid ColumnDefinitions="220,100,*" ColumnSpacing="8">
+									<CheckBox VerticalAlignment="Center" IsChecked="{Binding SpecularAaEnabled, Mode=TwoWay}" Content="Specular antialiasing" />
+									<NumericUpDown Grid.Column="1" Minimum="0" Maximum="4" Increment="0.05" FormatString="0.###" Value="{Binding SpecularAaStrength, Mode=TwoWay}" />
+									<TextBlock Grid.Column="2" VerticalAlignment="Center" Text="Normal-variance strength" />
+								</Grid>
+								<Grid ColumnDefinitions="220,100,*" ColumnSpacing="8">
+									<TextBlock VerticalAlignment="Center" Text="Reflection color absorption" />
+									<NumericUpDown Grid.Column="1" Minimum="0" Maximum="1" Increment="0.02" FormatString="0.##" Value="{Binding ReflectionTint, Mode=TwoWay}" />
+									<StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="8">
+										<Slider Width="220" Minimum="0" Maximum="1" Value="{Binding ReflectionTint, Mode=TwoWay}" />
+										<TextBlock VerticalAlignment="Center" Text="0 = legacy white, 1 = full voxel color" />
+									</StackPanel>
+								</Grid>
+								<Grid ColumnDefinitions="220,100,70,100,*" ColumnSpacing="8">
+									<CheckBox VerticalAlignment="Center" IsChecked="{Binding FresnelEnabled, Mode=TwoWay}" Content="Hard-normal Fresnel rim" />
+									<NumericUpDown Grid.Column="1" IsEnabled="{Binding FresnelEnabled}" Minimum="0" Maximum="4" Increment="0.02" FormatString="0.##" Value="{Binding FresnelStrength, Mode=TwoWay}" />
+									<TextBlock Grid.Column="2" VerticalAlignment="Center" Text="Strength" />
+									<NumericUpDown Grid.Column="3" IsEnabled="{Binding FresnelEnabled}" Minimum="0.25" Maximum="16" Increment="0.25" FormatString="0.##" Value="{Binding FresnelPower, Mode=TwoWay}" />
+									<TextBlock Grid.Column="4" VerticalAlignment="Center" Text="Power; color follows highlight tint" />
+								</Grid>
+							</StackPanel>
+						</Border>
+
+						<Border Padding="8" BorderBrush="Gray" BorderThickness="1">
+							<StackPanel Spacing="7">
+								<TextBlock FontWeight="Bold" Text="Ambient occlusion and stable soft shadows" />
+							<TextBlock
+								Opacity="0.75"
+								Text="Directional light uses a world-stable orthographic shadow map with deterministic soft filtering. Hybrid AO combines exact local voxel-neighbor access with cross-object GTAO."
+								TextWrapping="Wrap"
+							/>
+							<TextBlock
+								FontWeight="SemiBold"
+								Text="{Binding PathDetailStatus}"
+								TextWrapping="Wrap"
+							/>
+								<StackPanel Spacing="7">
+									<Grid ColumnDefinitions="220,90,70,90,*" ColumnSpacing="8">
+										<CheckBox VerticalAlignment="Center" IsChecked="{Binding RayShadowsEnabled, Mode=TwoWay}" Content="Stable soft directional shadows" />
+										<NumericUpDown Grid.Column="1" IsEnabled="{Binding RayShadowsEnabled}" Minimum="0" Maximum="30" Increment="0.1" FormatString="0.##" Value="{Binding RayShadowAngularRadiusDegrees, Mode=TwoWay}" />
+										<TextBlock Grid.Column="2" IsEnabled="{Binding RayShadowsEnabled}" VerticalAlignment="Center" Text="Degrees" />
+										<NumericUpDown Grid.Column="3" IsEnabled="{Binding RayShadowsEnabled}" Minimum="0" Maximum="1" Increment="0.02" FormatString="0.00" Value="{Binding ContactShadowStrength, Mode=TwoWay}" />
+										<TextBlock Grid.Column="4" IsEnabled="{Binding RayShadowsEnabled}" VerticalAlignment="Center" Text="Contact strength" />
+									</Grid>
+									<Grid ColumnDefinitions="220,90,60,90,65,90,*" ColumnSpacing="7">
+										<CheckBox VerticalAlignment="Center" IsChecked="{Binding GtaoEnabled, Mode=TwoWay}" Content="Hybrid AO (local + GTAO)" />
+										<NumericUpDown Grid.Column="1" IsEnabled="{Binding GtaoEnabled}" Minimum="0.25" Maximum="32" Increment="0.25" FormatString="0.##" Value="{Binding GtaoRadiusVoxels, Mode=TwoWay}" />
+										<TextBlock Grid.Column="2" IsEnabled="{Binding GtaoEnabled}" VerticalAlignment="Center" Text="Voxels" />
+										<NumericUpDown Grid.Column="3" IsEnabled="{Binding GtaoEnabled}" Minimum="0" Maximum="4" Increment="0.05" FormatString="0.##" Value="{Binding GtaoIntensity, Mode=TwoWay}" />
+										<TextBlock Grid.Column="4" IsEnabled="{Binding GtaoEnabled}" VerticalAlignment="Center" Text="Strength" />
+										<NumericUpDown Grid.Column="5" IsEnabled="{Binding GtaoEnabled}" Minimum="1" Maximum="3" Increment="1" FormatString="0" Value="{Binding GtaoQuality, Mode=TwoWay}" />
+										<TextBlock Grid.Column="6" IsEnabled="{Binding GtaoEnabled}" VerticalAlignment="Center" Text="Quality" />
+									</Grid>
+									<Grid ColumnDefinitions="220,100,70,100,*" ColumnSpacing="8">
+										<TextBlock VerticalAlignment="Center" Text="Direct AO / edge upsample" />
+										<NumericUpDown Grid.Column="1" IsEnabled="{Binding GtaoEnabled}" Minimum="0" Maximum="0.35" Increment="0.01" FormatString="0.00" Value="{Binding GtaoDirectOcclusionStrength, Mode=TwoWay}" />
+										<TextBlock Grid.Column="2" IsEnabled="{Binding GtaoEnabled}" VerticalAlignment="Center" Text="Occlusion" />
+										<NumericUpDown Grid.Column="3" Minimum="0" Maximum="0.5" Increment="0.02" FormatString="0.00" Value="{Binding PathUpsampleEdgeSharpness, Mode=TwoWay}" />
+										<TextBlock Grid.Column="4" VerticalAlignment="Center" Text="Edge sharpness" />
+									</Grid>
+								</StackPanel>
+							</StackPanel>
+						</Border>
+
+						<Border Padding="8" BorderBrush="Gray" BorderThickness="1">
+							<StackPanel Spacing="7">
+								<TextBlock FontWeight="Bold" Text="HDR bloom and color grade" />
+								<TextBlock Opacity="0.75" Text="Bloom selects Enhanced Cuboids; color grading remains available in Direct Cuboids." TextWrapping="Wrap" />
+								<Grid ColumnDefinitions="170,85,65,85,55,85,55,85,*" ColumnSpacing="6">
+									<CheckBox VerticalAlignment="Center" IsChecked="{Binding BloomEnabled, Mode=TwoWay}" Content="Bloom" />
+									<NumericUpDown Grid.Column="1" IsEnabled="{Binding BloomEnabled}" Minimum="0" Maximum="64" Increment="0.05" FormatString="0.##" Value="{Binding BloomThreshold, Mode=TwoWay}" />
+									<TextBlock Grid.Column="2" VerticalAlignment="Center" Text="Threshold" />
+									<NumericUpDown Grid.Column="3" IsEnabled="{Binding BloomEnabled}" Minimum="0" Maximum="1" Increment="0.05" FormatString="0.##" Value="{Binding BloomSoftKnee, Mode=TwoWay}" />
+									<TextBlock Grid.Column="4" VerticalAlignment="Center" Text="Knee" />
+									<NumericUpDown Grid.Column="5" IsEnabled="{Binding BloomEnabled}" Minimum="0" Maximum="4" Increment="0.02" FormatString="0.##" Value="{Binding BloomIntensity, Mode=TwoWay}" />
+									<TextBlock Grid.Column="6" VerticalAlignment="Center" Text="Gain" />
+									<NumericUpDown Grid.Column="7" IsEnabled="{Binding BloomEnabled}" Minimum="0.25" Maximum="4" Increment="0.1" FormatString="0.##" Value="{Binding BloomSpread, Mode=TwoWay}" />
+									<TextBlock Grid.Column="8" VerticalAlignment="Center" Text="Spread" />
+								</Grid>
+								<Grid ColumnDefinitions="170,160,100,*" ColumnSpacing="8">
+									<CheckBox VerticalAlignment="Center" IsChecked="{Binding ColorGradingEnabled, Mode=TwoWay}" Content="Color grading" />
+									<ComboBox Grid.Column="1" IsEnabled="{Binding ColorGradingEnabled}" SelectedIndex="{Binding ToneMapperOptionIndex, Mode=TwoWay}">
+										<ComboBoxItem Content="PBR Neutral" />
+										<ComboBoxItem Content="AgX" />
+									</ComboBox>
+									<TextBlock Grid.Column="2" VerticalAlignment="Center" Text="Tone mapper" />
+								</Grid>
+								<Grid IsEnabled="{Binding ColorGradingEnabled}" ColumnDefinitions="170,90,70,90,75,90,*" ColumnSpacing="6">
+									<TextBlock VerticalAlignment="Center" Text="Grade" />
+									<NumericUpDown Grid.Column="1" Minimum="0.25" Maximum="4" Increment="0.02" FormatString="0.##" Value="{Binding GradingContrast, Mode=TwoWay}" />
+									<TextBlock Grid.Column="2" VerticalAlignment="Center" Text="Contrast" />
+									<NumericUpDown Grid.Column="3" Minimum="0" Maximum="4" Increment="0.02" FormatString="0.##" Value="{Binding GradingSaturation, Mode=TwoWay}" />
+									<TextBlock Grid.Column="4" VerticalAlignment="Center" Text="Saturation" />
+									<NumericUpDown Grid.Column="5" Minimum="-1" Maximum="1" Increment="0.02" FormatString="0.##" Value="{Binding GradingTemperature, Mode=TwoWay}" />
+									<TextBlock Grid.Column="6" VerticalAlignment="Center" Text="Temperature" />
+								</Grid>
+								<Grid IsEnabled="{Binding ColorGradingEnabled}" ColumnDefinitions="170,75,18,75,18,75,55,75,18,75,18,75,*" ColumnSpacing="5">
+									<TextBlock VerticalAlignment="Center" Text="Shadow / highlight tint" />
+									<NumericUpDown Grid.Column="1" Minimum="0" Maximum="16" Increment="0.02" FormatString="0.##" Value="{Binding ShadowTintR, Mode=TwoWay}" />
+									<TextBlock Grid.Column="2" VerticalAlignment="Center" Text="R" />
+									<NumericUpDown Grid.Column="3" Minimum="0" Maximum="16" Increment="0.02" FormatString="0.##" Value="{Binding ShadowTintG, Mode=TwoWay}" />
+									<TextBlock Grid.Column="4" VerticalAlignment="Center" Text="G" />
+									<NumericUpDown Grid.Column="5" Minimum="0" Maximum="16" Increment="0.02" FormatString="0.##" Value="{Binding ShadowTintB, Mode=TwoWay}" />
+									<TextBlock Grid.Column="6" VerticalAlignment="Center" Text="/" />
+									<NumericUpDown Grid.Column="7" Minimum="0" Maximum="16" Increment="0.02" FormatString="0.##" Value="{Binding HighlightTintR, Mode=TwoWay}" />
+									<TextBlock Grid.Column="8" VerticalAlignment="Center" Text="R" />
+									<NumericUpDown Grid.Column="9" Minimum="0" Maximum="16" Increment="0.02" FormatString="0.##" Value="{Binding HighlightTintG, Mode=TwoWay}" />
+									<TextBlock Grid.Column="10" VerticalAlignment="Center" Text="G" />
+									<NumericUpDown Grid.Column="11" Minimum="0" Maximum="16" Increment="0.02" FormatString="0.##" Value="{Binding HighlightTintB, Mode=TwoWay}" />
+								</Grid>
+								<Grid IsEnabled="{Binding ColorGradingEnabled}" ColumnDefinitions="170,100,*" ColumnSpacing="8">
+									<TextBlock VerticalAlignment="Center" Text="Highlight saturation" />
+									<NumericUpDown Grid.Column="1" Minimum="0" Maximum="2" Increment="0.02" FormatString="0.##" Value="{Binding HighlightSaturation, Mode=TwoWay}" />
+									<TextBlock Grid.Column="2" VerticalAlignment="Center" Text="Controls color retention in bright pixels; values above 1 restore saturated highlights." TextWrapping="Wrap" />
+								</Grid>
+							</StackPanel>
+						</Border>
+					</StackPanel>
+				</ScrollViewer>
+			</TabItem>
+
+			<TabItem Header="Camera">
+				<ScrollViewer HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
+					<StackPanel Margin="8" Spacing="8">
+						<Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
+							<TextBlock VerticalAlignment="Center" Text="Any valid edit marks the profile dirty and atomically reloads the complete preview after 450 ms." TextWrapping="Wrap" />
+							<Button Grid.Column="1" Padding="12 5" Command="{Binding ResetCameraCommand}" Content="Reset camera" ToolTip.Tip="Restores yaw, pitch, field of view, distance, clipping planes and target to the renderer defaults." />
+						</Grid>
+						<Border Padding="8" BorderBrush="Gray" BorderThickness="1">
+							<StackPanel Spacing="7">
+								<Grid ColumnDefinitions="170,110,*" ColumnSpacing="8">
+									<TextBlock VerticalAlignment="Center" Text="Yaw (degrees)" />
+									<NumericUpDown Grid.Column="1" Minimum="-360" Maximum="360" Increment="0.5" FormatString="0.##" Value="{Binding CameraYawDegrees, Mode=TwoWay}" />
+									<Slider Grid.Column="2" Minimum="-180" Maximum="180" Value="{Binding CameraYawDegrees, Mode=TwoWay}" />
+								</Grid>
+								<Grid ColumnDefinitions="170,110,*" ColumnSpacing="8">
+									<TextBlock VerticalAlignment="Center" Text="Pitch (degrees)" />
+									<NumericUpDown Grid.Column="1" Minimum="0.1" Maximum="89.9" Increment="0.5" FormatString="0.##" Value="{Binding CameraPitchDegrees, Mode=TwoWay}" />
+									<Slider Grid.Column="2" Minimum="0.1" Maximum="89.9" Value="{Binding CameraPitchDegrees, Mode=TwoWay}" />
+								</Grid>
+								<Grid ColumnDefinitions="170,110,*" ColumnSpacing="8">
+									<TextBlock VerticalAlignment="Center" Text="Field of view" />
+									<NumericUpDown Grid.Column="1" Minimum="10" Maximum="120" Increment="1" FormatString="0.##" Value="{Binding CameraFieldOfViewDegrees, Mode=TwoWay}" />
+									<Slider Grid.Column="2" Minimum="10" Maximum="120" Value="{Binding CameraFieldOfViewDegrees, Mode=TwoWay}" />
+								</Grid>
+								<Grid ColumnDefinitions="170,110,*" ColumnSpacing="8">
+									<TextBlock VerticalAlignment="Center" Text="Distance" />
+									<NumericUpDown Grid.Column="1" Minimum="0.01" Maximum="4096" Increment="1" FormatString="0.##" Value="{Binding CameraDistance, Mode=TwoWay}" />
+									<Slider Grid.Column="2" Minimum="16" Maximum="1024" Value="{Binding CameraDistance, Mode=TwoWay}" />
+								</Grid>
+								<Grid ColumnDefinitions="170,110,70,110,70,110" ColumnSpacing="8">
+									<TextBlock VerticalAlignment="Center" Text="Clipping planes" />
+									<NumericUpDown Grid.Column="1" Minimum="0.01" Maximum="4096" Increment="0.5" FormatString="0.##" Value="{Binding CameraNearPlane, Mode=TwoWay}" />
+									<TextBlock Grid.Column="2" VerticalAlignment="Center" Text="Near" />
+									<NumericUpDown Grid.Column="3" Minimum="1" Maximum="16384" Increment="1" FormatString="0.##" Value="{Binding CameraFarPlane, Mode=TwoWay}" />
+									<TextBlock Grid.Column="4" VerticalAlignment="Center" Text="Far" />
+								</Grid>
+								<Grid ColumnDefinitions="170,110,24,110,24,110,24" ColumnSpacing="8">
+									<TextBlock VerticalAlignment="Center" Text="Target" />
+									<NumericUpDown Grid.Column="1" Minimum="-4096" Maximum="4096" Increment="1" FormatString="0.##" Value="{Binding CameraTargetX, Mode=TwoWay}" />
+									<TextBlock Grid.Column="2" VerticalAlignment="Center" Text="X" />
+									<NumericUpDown Grid.Column="3" Minimum="-4096" Maximum="4096" Increment="1" FormatString="0.##" Value="{Binding CameraTargetY, Mode=TwoWay}" />
+									<TextBlock Grid.Column="4" VerticalAlignment="Center" Text="Y" />
+									<NumericUpDown Grid.Column="5" Minimum="-4096" Maximum="4096" Increment="1" FormatString="0.##" Value="{Binding CameraTargetZ, Mode=TwoWay}" />
+									<TextBlock Grid.Column="6" VerticalAlignment="Center" Text="Z" />
+								</Grid>
+							</StackPanel>
+						</Border>
+					</StackPanel>
+				</ScrollViewer>
+			</TabItem>
+
+			<TabItem Header="Lighting">
+				<ScrollViewer HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
+					<StackPanel Margin="8" Spacing="8">
+						<TextBlock Text="Lighting is published through the same complete, versioned profile reload used by every other tab." TextWrapping="Wrap" />
+
+						<Border Padding="8" BorderBrush="Gray" BorderThickness="1">
+							<StackPanel Spacing="7">
+								<TextBlock FontWeight="Bold" Text="Directional light" />
+								<Grid ColumnDefinitions="170,90,24,90,24,90,24" ColumnSpacing="7">
+									<TextBlock VerticalAlignment="Center" Text="Direction" />
+									<NumericUpDown Grid.Column="1" Minimum="-16" Maximum="16" Increment="0.05" FormatString="0.###" Value="{Binding LightDirectionX, Mode=TwoWay}" />
+									<TextBlock Grid.Column="2" VerticalAlignment="Center" Text="X" />
+									<NumericUpDown Grid.Column="3" Minimum="-16" Maximum="16" Increment="0.05" FormatString="0.###" Value="{Binding LightDirectionY, Mode=TwoWay}" />
+									<TextBlock Grid.Column="4" VerticalAlignment="Center" Text="Y" />
+									<NumericUpDown Grid.Column="5" Minimum="-16" Maximum="16" Increment="0.05" FormatString="0.###" Value="{Binding LightDirectionZ, Mode=TwoWay}" />
+									<TextBlock Grid.Column="6" VerticalAlignment="Center" Text="Z" />
+								</Grid>
+								<Grid ColumnDefinitions="170,90,24,90,24,90,24" ColumnSpacing="7">
+									<TextBlock VerticalAlignment="Center" Text="Color RGB" />
+									<NumericUpDown Grid.Column="1" Minimum="0" Maximum="16" Increment="0.05" FormatString="0.###" Value="{Binding DirectionalColorR, Mode=TwoWay}" />
+									<TextBlock Grid.Column="2" VerticalAlignment="Center" Text="R" />
+									<NumericUpDown Grid.Column="3" Minimum="0" Maximum="16" Increment="0.05" FormatString="0.###" Value="{Binding DirectionalColorG, Mode=TwoWay}" />
+									<TextBlock Grid.Column="4" VerticalAlignment="Center" Text="G" />
+									<NumericUpDown Grid.Column="5" Minimum="0" Maximum="16" Increment="0.05" FormatString="0.###" Value="{Binding DirectionalColorB, Mode=TwoWay}" />
+									<TextBlock Grid.Column="6" VerticalAlignment="Center" Text="B" />
+								</Grid>
+								<Grid ColumnDefinitions="170,110,*" ColumnSpacing="8">
+									<TextBlock VerticalAlignment="Center" Text="Intensity" />
+									<NumericUpDown Grid.Column="1" Minimum="0" Maximum="64" Increment="0.05" FormatString="0.###" Value="{Binding DirectionalIntensity, Mode=TwoWay}" />
+									<Slider Grid.Column="2" Minimum="0" Maximum="4" Value="{Binding DirectionalIntensity, Mode=TwoWay}" />
+								</Grid>
+							</StackPanel>
+						</Border>
+
+						<Border Padding="8" BorderBrush="Gray" BorderThickness="1">
+							<StackPanel Spacing="7">
+								<TextBlock FontWeight="Bold" Text="Ambient and transmission" />
+								<Grid ColumnDefinitions="170,90,24,90,24,90,24" ColumnSpacing="7">
+									<TextBlock VerticalAlignment="Center" Text="Ambient color RGB" />
+									<NumericUpDown Grid.Column="1" Minimum="0" Maximum="16" Increment="0.05" FormatString="0.###" Value="{Binding AmbientColorR, Mode=TwoWay}" />
+									<TextBlock Grid.Column="2" VerticalAlignment="Center" Text="R" />
+									<NumericUpDown Grid.Column="3" Minimum="0" Maximum="16" Increment="0.05" FormatString="0.###" Value="{Binding AmbientColorG, Mode=TwoWay}" />
+									<TextBlock Grid.Column="4" VerticalAlignment="Center" Text="G" />
+									<NumericUpDown Grid.Column="5" Minimum="0" Maximum="16" Increment="0.05" FormatString="0.###" Value="{Binding AmbientColorB, Mode=TwoWay}" />
+									<TextBlock Grid.Column="6" VerticalAlignment="Center" Text="B" />
+								</Grid>
+								<Grid ColumnDefinitions="170,110,*" ColumnSpacing="8">
+									<TextBlock VerticalAlignment="Center" Text="Ambient intensity" />
+									<NumericUpDown Grid.Column="1" Minimum="0" Maximum="16" Increment="0.02" FormatString="0.###" Value="{Binding AmbientIntensity, Mode=TwoWay}" />
+									<Slider Grid.Column="2" Minimum="0" Maximum="2" Value="{Binding AmbientIntensity, Mode=TwoWay}" />
+								</Grid>
+								<Grid ColumnDefinitions="170,110,*" ColumnSpacing="8">
+									<TextBlock VerticalAlignment="Center" Text="Transmission strength" ToolTip.Tip="Colored light leaking through the shadowed side of each voxel" />
+									<NumericUpDown Grid.Column="1" Minimum="0" Maximum="4" Increment="0.05" FormatString="0.###" Value="{Binding TransmissionStrength, Mode=TwoWay}" />
+									<Slider Grid.Column="2" Minimum="0" Maximum="4" Value="{Binding TransmissionStrength, Mode=TwoWay}" />
+								</Grid>
+							</StackPanel>
+						</Border>
+
+						<Border Padding="8" BorderBrush="Gray" BorderThickness="1">
+							<StackPanel Spacing="7">
+								<TextBlock FontWeight="Bold" Text="Camera light" />
+								<Grid ColumnDefinitions="170,90,24,90,24,90,24" ColumnSpacing="7">
+									<TextBlock VerticalAlignment="Center" Text="Color RGB" />
+									<NumericUpDown Grid.Column="1" Minimum="0" Maximum="16" Increment="0.05" FormatString="0.###" Value="{Binding CameraLightColorR, Mode=TwoWay}" />
+									<TextBlock Grid.Column="2" VerticalAlignment="Center" Text="R" />
+									<NumericUpDown Grid.Column="3" Minimum="0" Maximum="16" Increment="0.05" FormatString="0.###" Value="{Binding CameraLightColorG, Mode=TwoWay}" />
+									<TextBlock Grid.Column="4" VerticalAlignment="Center" Text="G" />
+									<NumericUpDown Grid.Column="5" Minimum="0" Maximum="16" Increment="0.05" FormatString="0.###" Value="{Binding CameraLightColorB, Mode=TwoWay}" />
+									<TextBlock Grid.Column="6" VerticalAlignment="Center" Text="B" />
+								</Grid>
+								<Grid ColumnDefinitions="170,110,70,110,*" ColumnSpacing="8">
+									<TextBlock VerticalAlignment="Center" Text="Intensity / range" />
+									<NumericUpDown Grid.Column="1" Minimum="0" Maximum="64" Increment="0.05" FormatString="0.###" Value="{Binding CameraLightIntensity, Mode=TwoWay}" />
+									<TextBlock Grid.Column="2" VerticalAlignment="Center" Text="Intensity" />
+									<NumericUpDown Grid.Column="3" Minimum="0.01" Maximum="16384" Increment="1" FormatString="0.##" Value="{Binding CameraLightRange, Mode=TwoWay}" />
+									<TextBlock Grid.Column="4" VerticalAlignment="Center" Text="Range" />
+								</Grid>
+							</StackPanel>
+						</Border>
+
+						<Border Padding="8" BorderBrush="Gray" BorderThickness="1">
+							<StackPanel Spacing="7">
+								<TextBlock FontWeight="Bold" Text="Output and indirect light" />
+								<Grid ColumnDefinitions="170,110,70,110,*" ColumnSpacing="8">
+									<TextBlock VerticalAlignment="Center" Text="Emission / exposure EV" />
+									<NumericUpDown Grid.Column="1" Minimum="0" Maximum="64" Increment="0.05" FormatString="0.###" Value="{Binding EmissionIntensity, Mode=TwoWay}" />
+									<TextBlock Grid.Column="2" VerticalAlignment="Center" Text="Emission" />
+									<NumericUpDown Grid.Column="3" Minimum="-24" Maximum="16" Increment="0.05" FormatString="0.##" Value="{Binding ExposureCompensationEv, Mode=TwoWay}" />
+									<TextBlock Grid.Column="4" VerticalAlignment="Center" Text="Stops (EV)" />
+								</Grid>
+								<Grid ColumnDefinitions="170,110,*" ColumnSpacing="8">
+									<TextBlock VerticalAlignment="Center" Text="Indirect light gain" />
+									<NumericUpDown Grid.Column="1" Minimum="0" Maximum="16" Increment="0.05" FormatString="0.###" Value="{Binding GiIntensity, Mode=TwoWay}" />
+									<TextBlock Grid.Column="2" VerticalAlignment="Center" Text="0 disables indirect light" />
+								</Grid>
+							</StackPanel>
+						</Border>
+					</StackPanel>
+				</ScrollViewer>
+			</TabItem>
+
+			<TabItem Header="Voxel defaults">
+				<ScrollViewer HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
+					<StackPanel Margin="8" Spacing="8">
+						<TextBlock Text="Every valid edit reloads camera, lighting, geometry, materials, maps and transforms together after a 450 ms debounce." TextWrapping="Wrap" />
+
+						<Border Padding="8" BorderBrush="Gray" BorderThickness="1">
+							<StackPanel Spacing="7">
+								<TextBlock FontWeight="Bold" Text="Global depth / OBJ offset" />
+								<Grid ColumnDefinitions="170,110,70,110,*" ColumnSpacing="8"
+									ToolTip.Tip="Maps bump grayscale to depth: black uses Min and white uses Max. Flat auto-generated maps are usually white, so Max controls their visible thickness.">
+									<TextBlock VerticalAlignment="Center" Text="Depth range (OBJ + BG)" />
+									<NumericUpDown Grid.Column="1" Minimum="0.001" Maximum="4096" Increment="0.05" FormatString="0.###" Value="{Binding ProfileMinDepth, Mode=TwoWay}" />
+									<TextBlock Grid.Column="2" VerticalAlignment="Center" Text="Min" />
+									<NumericUpDown Grid.Column="3" Minimum="0.001" Maximum="4096" Increment="0.05" FormatString="0.###" Value="{Binding ProfileMaxDepth, Mode=TwoWay}" />
+									<TextBlock Grid.Column="4" VerticalAlignment="Center" Text="Max" />
+								</Grid>
+								<Grid ColumnDefinitions="170,90,24,90,24,90,24" ColumnSpacing="7">
+									<TextBlock VerticalAlignment="Center" Text="OBJ offset" />
+									<NumericUpDown Grid.Column="1" Minimum="-4096" Maximum="4096" Increment="0.1" FormatString="0.###" Value="{Binding ProfileOffsetX, Mode=TwoWay}" />
+									<TextBlock Grid.Column="2" VerticalAlignment="Center" Text="X" />
+									<NumericUpDown Grid.Column="3" Minimum="-4096" Maximum="4096" Increment="0.1" FormatString="0.###" Value="{Binding ProfileOffsetY, Mode=TwoWay}" />
+									<TextBlock Grid.Column="4" VerticalAlignment="Center" Text="Y" />
+									<NumericUpDown Grid.Column="5" Minimum="-4096" Maximum="4096" Increment="0.1" FormatString="0.###" Value="{Binding ProfileOffsetZ, Mode=TwoWay}" />
+									<TextBlock Grid.Column="6" VerticalAlignment="Center" Text="Z" />
+								</Grid>
+							</StackPanel>
+						</Border>
+
+						<Border Padding="8" BorderBrush="Gray" BorderThickness="1">
+							<StackPanel Spacing="7">
+								<TextBlock FontWeight="Bold" Text="8x8 tile material defaults" />
+								<Grid ColumnDefinitions="170,90,55,90,65,90,75" ColumnSpacing="7">
+									<TextBlock VerticalAlignment="Center" Text="Default maps" />
+									<NumericUpDown Grid.Column="1" Minimum="0" Maximum="255" Increment="1" FormatString="0" Value="{Binding TileBump, Mode=TwoWay}" />
+									<TextBlock Grid.Column="2" VerticalAlignment="Center" Text="Bump" />
+									<NumericUpDown Grid.Column="3" Minimum="0" Maximum="255" Increment="1" FormatString="0" Value="{Binding TileEmission, Mode=TwoWay}" />
+									<TextBlock Grid.Column="4" VerticalAlignment="Center" Text="Emission" />
+									<NumericUpDown Grid.Column="5" Minimum="0" Maximum="255" Increment="1" FormatString="0" Value="{Binding TileReflection, Mode=TwoWay}" />
+									<TextBlock Grid.Column="6" VerticalAlignment="Center" Text="Reflection" />
+								</Grid>
+								<Grid ColumnDefinitions="170,110,*" ColumnSpacing="8">
+									<TextBlock VerticalAlignment="Center" Text="Roughness" />
+									<NumericUpDown Grid.Column="1" Minimum="0" Maximum="1" Increment="0.02" FormatString="0.###" Value="{Binding TileRoughness, Mode=TwoWay}" />
+									<Slider Grid.Column="2" Minimum="0" Maximum="1" Value="{Binding TileRoughness, Mode=TwoWay}" />
+								</Grid>
+							</StackPanel>
+						</Border>
+
+						<Border Padding="8" BorderBrush="Gray" BorderThickness="1">
+							<StackPanel Spacing="7">
+								<TextBlock FontWeight="Bold" Text="8x8 tile geometry defaults" />
+								<Grid ColumnDefinitions="170,90,24,90,24,90,24" ColumnSpacing="7">
+									<TextBlock VerticalAlignment="Center" Text="Offset" />
+									<NumericUpDown Grid.Column="1" Minimum="-4096" Maximum="4096" Increment="0.1" FormatString="0.###" Value="{Binding TileOffsetX, Mode=TwoWay}" />
+									<TextBlock Grid.Column="2" VerticalAlignment="Center" Text="X" />
+									<NumericUpDown Grid.Column="3" Minimum="-4096" Maximum="4096" Increment="0.1" FormatString="0.###" Value="{Binding TileOffsetY, Mode=TwoWay}" />
+									<TextBlock Grid.Column="4" VerticalAlignment="Center" Text="Y" />
+									<NumericUpDown Grid.Column="5" Minimum="-4096" Maximum="4096" Increment="0.1" FormatString="0.###" Value="{Binding TileOffsetZ, Mode=TwoWay}" />
+									<TextBlock Grid.Column="6" VerticalAlignment="Center" Text="Z" />
+								</Grid>
+								<Grid ColumnDefinitions="170,110,70,110,70,110,*" ColumnSpacing="8">
+									<CheckBox VerticalAlignment="Center" IsChecked="{Binding TileHasPivot, Mode=TwoWay}" Content="Default pivot" />
+									<NumericUpDown Grid.Column="1" Minimum="-4096" Maximum="4096" Increment="0.1" FormatString="0.###" Value="{Binding TilePivotX, Mode=TwoWay}" />
+									<TextBlock Grid.Column="2" VerticalAlignment="Center" Text="X" />
+									<NumericUpDown Grid.Column="3" Minimum="-4096" Maximum="4096" Increment="0.1" FormatString="0.###" Value="{Binding TilePivotY, Mode=TwoWay}" />
+									<TextBlock Grid.Column="4" VerticalAlignment="Center" Text="Y" />
+									<NumericUpDown Grid.Column="5" Minimum="0" Maximum="1" Increment="0.02" FormatString="0.###" Value="{Binding TileRotation, Mode=TwoWay}" />
+									<TextBlock Grid.Column="6" VerticalAlignment="Center" Text="Rotation" />
+								</Grid>
+								<Grid ColumnDefinitions="170,110,70,110,70,110,*" ColumnSpacing="8">
+									<TextBlock VerticalAlignment="Center" Text="Generation" />
+									<NumericUpDown Grid.Column="1" Minimum="-64" Maximum="64" Increment="0.1" FormatString="0.###" Value="{Binding TileDisplace, Mode=TwoWay}" />
+									<TextBlock Grid.Column="2" VerticalAlignment="Center" Text="Displace" />
+									<NumericUpDown Grid.Column="3" Minimum="0" Maximum="64" Increment="0.1" FormatString="0.###" Value="{Binding TileWeight, Mode=TwoWay}" />
+									<TextBlock Grid.Column="4" VerticalAlignment="Center" Text="Weight" />
+									<NumericUpDown Grid.Column="5" Minimum="1" Maximum="4" Increment="1" FormatString="0" Value="{Binding TileDensity, Mode=TwoWay}" />
+									<TextBlock Grid.Column="6" VerticalAlignment="Center" Text="Density" />
+								</Grid>
+								<Grid ColumnDefinitions="170,110,*" ColumnSpacing="8"
+									ToolTip.Tip="Scales the bump-derived depth for every 8x8 tile. A white bump reaches maxDepth multiplied by this value.">
+									<TextBlock VerticalAlignment="Center" Text="Max depth multiplier" />
+									<NumericUpDown Grid.Column="1" Minimum="0.01" Maximum="64" Increment="0.05" FormatString="0.##" Value="{Binding TileDepthMultiplier, Mode=TwoWay}" />
+									<Slider Grid.Column="2" Minimum="0.01" Maximum="64" Value="{Binding TileDepthMultiplier, Mode=TwoWay}" />
+								</Grid>
+								<Grid ColumnDefinitions="170,110,*" ColumnSpacing="8">
+									<TextBlock VerticalAlignment="Center" Text="Randomness" />
+									<NumericUpDown Grid.Column="1" Minimum="0" Maximum="64" Increment="0.1" FormatString="0.###" Value="{Binding TileRandomness, Mode=TwoWay}" />
+									<Slider Grid.Column="2" Minimum="0" Maximum="64" Value="{Binding TileRandomness, Mode=TwoWay}" />
+								</Grid>
+								<TextBlock Opacity="0.75"
+									Text="Voxel geometry uses rectangular cuboids. Density only controls subdivision."
+									TextWrapping="Wrap" />
+							</StackPanel>
+						</Border>
+					</StackPanel>
+				</ScrollViewer>
+			</TabItem>
+		</TabControl>
+
+		<Grid Grid.Row="3" Margin="0 7 0 0" ColumnDefinitions="*,Auto" ColumnSpacing="8">
+			<TextBlock VerticalAlignment="Center" Text="Dirty values are fully reloaded for this session; Save profile.json persists them." TextWrapping="Wrap" />
+			<TextBlock Grid.Column="1" VerticalAlignment="Center" FontWeight="Bold" Text="{Binding IsDirty, StringFormat='Unsaved: {0}'}" />
+		</Grid>
+	</Grid>
+</Window>

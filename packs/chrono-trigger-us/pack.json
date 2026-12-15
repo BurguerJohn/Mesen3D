@@ -1,0 +1,8 @@
+{
+  "title": "Chrono Trigger (USA)",
+  "sha256": "06d1c2b06b716052c5596aaa0c2e5632a027fee1a9a28439e509f813c30829a9",
+  "renderer": "chrono",
+  "states": ["quarto", "acordar", "sala", "cozinha", "praca", "gato", "luta"],
+  "replays": ["feira", "passeio"],
+  "victory": "Crono-Gato-jogo.mp4"
+}

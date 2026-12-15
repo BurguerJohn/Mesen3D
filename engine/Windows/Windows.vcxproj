@@ -1,0 +1,257 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+<Project DefaultTargets="Build" ToolsVersion="15.0" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+  <ItemGroup Label="ProjectConfigurations">
+    <ProjectConfiguration Include="Debug|x64">
+      <Configuration>Debug</Configuration>
+      <Platform>x64</Platform>
+    </ProjectConfiguration>
+    <ProjectConfiguration Include="PGO Optimize|x64">
+      <Configuration>PGO Optimize</Configuration>
+      <Platform>x64</Platform>
+    </ProjectConfiguration>
+    <ProjectConfiguration Include="PGO Profile|x64">
+      <Configuration>PGO Profile</Configuration>
+      <Platform>x64</Platform>
+    </ProjectConfiguration>
+    <ProjectConfiguration Include="Release|x64">
+      <Configuration>Release</Configuration>
+      <Platform>x64</Platform>
+    </ProjectConfiguration>
+  </ItemGroup>
+  <PropertyGroup Label="Globals">
+    <ProjectGuid>{7761E790-B42C-4179-8550-8365FF9EB23E}</ProjectGuid>
+    <Keyword>Win32Proj</Keyword>
+    <RootNamespace>Windows</RootNamespace>
+    <WindowsTargetPlatformVersion>10.0</WindowsTargetPlatformVersion>
+  </PropertyGroup>
+  <Import Project="$(VCTargetsPath)\Microsoft.Cpp.Default.props" />
+  <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Debug|x64'" Label="Configuration">
+    <ConfigurationType>StaticLibrary</ConfigurationType>
+    <UseDebugLibraries>true</UseDebugLibraries>
+    <PlatformToolset>v143</PlatformToolset>
+    <CharacterSet>MultiByte</CharacterSet>
+  </PropertyGroup>
+  <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Release|x64'" Label="Configuration">
+    <ConfigurationType>StaticLibrary</ConfigurationType>
+    <UseDebugLibraries>false</UseDebugLibraries>
+    <PlatformToolset>v143</PlatformToolset>
+    <WholeProgramOptimization>true</WholeProgramOptimization>
+    <CharacterSet>MultiByte</CharacterSet>
+  </PropertyGroup>
+  <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='PGO Profile|x64'" Label="Configuration">
+    <ConfigurationType>StaticLibrary</ConfigurationType>
+    <UseDebugLibraries>false</UseDebugLibraries>
+    <PlatformToolset>v143</PlatformToolset>
+    <WholeProgramOptimization>true</WholeProgramOptimization>
+    <CharacterSet>MultiByte</CharacterSet>
+  </PropertyGroup>
+  <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='PGO Optimize|x64'" Label="Configuration">
+    <ConfigurationType>StaticLibrary</ConfigurationType>
+    <UseDebugLibraries>false</UseDebugLibraries>
+    <PlatformToolset>v143</PlatformToolset>
+    <WholeProgramOptimization>true</WholeProgramOptimization>
+    <CharacterSet>MultiByte</CharacterSet>
+  </PropertyGroup>
+  <Import Project="$(VCTargetsPath)\Microsoft.Cpp.props" />
+  <ImportGroup Label="ExtensionSettings">
+  </ImportGroup>
+  <ImportGroup Condition="'$(Configuration)|$(Platform)'=='Debug|x64'" Label="PropertySheets">
+    <Import Project="$(UserRootDir)\Microsoft.Cpp.$(Platform).user.props" Condition="exists('$(UserRootDir)\Microsoft.Cpp.$(Platform).user.props')" Label="LocalAppDataPlatform" />
+  </ImportGroup>
+  <ImportGroup Condition="'$(Configuration)|$(Platform)'=='Release|x64'" Label="PropertySheets">
+    <Import Project="$(UserRootDir)\Microsoft.Cpp.$(Platform).user.props" Condition="exists('$(UserRootDir)\Microsoft.Cpp.$(Platform).user.props')" Label="LocalAppDataPlatform" />
+  </ImportGroup>
+  <ImportGroup Condition="'$(Configuration)|$(Platform)'=='PGO Profile|x64'" Label="PropertySheets">
+    <Import Project="$(UserRootDir)\Microsoft.Cpp.$(Platform).user.props" Condition="exists('$(UserRootDir)\Microsoft.Cpp.$(Platform).user.props')" Label="LocalAppDataPlatform" />
+  </ImportGroup>
+  <ImportGroup Condition="'$(Configuration)|$(Platform)'=='PGO Optimize|x64'" Label="PropertySheets">
+    <Import Project="$(UserRootDir)\Microsoft.Cpp.$(Platform).user.props" Condition="exists('$(UserRootDir)\Microsoft.Cpp.$(Platform).user.props')" Label="LocalAppDataPlatform" />
+  </ImportGroup>
+  <PropertyGroup Label="UserMacros" />
+  <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">
+    <OutDir>$(SolutionDir)\bin\win-$(PlatformTarget)\$(Configuration)\</OutDir>
+    <IntDir>obj\$(Platform)\$(Configuration)\</IntDir>
+    <EnableMicrosoftCodeAnalysis>false</EnableMicrosoftCodeAnalysis>
+    <IncludePath>$(SolutionDir)/Core;$(SolutionDir);$(ProjectDir);$(SolutionDir)/External/DiligentCore;$(IncludePath)</IncludePath>
+  </PropertyGroup>
+  <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Release|x64'">
+    <OutDir>$(SolutionDir)\bin\win-$(PlatformTarget)\$(Configuration)\</OutDir>
+    <IntDir>obj\$(Platform)\$(Configuration)\</IntDir>
+    <EnableMicrosoftCodeAnalysis>false</EnableMicrosoftCodeAnalysis>
+    <IncludePath>$(SolutionDir)/Core;$(SolutionDir);$(ProjectDir);$(SolutionDir)/External/DiligentCore;$(IncludePath)</IncludePath>
+  </PropertyGroup>
+  <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='PGO Profile|x64'">
+    <OutDir>$(SolutionDir)\bin\win-$(PlatformTarget)\$(Configuration)\</OutDir>
+    <IntDir>obj\$(Platform)\$(Configuration)\</IntDir>
+    <EnableMicrosoftCodeAnalysis>false</EnableMicrosoftCodeAnalysis>
+    <IncludePath>$(SolutionDir)/Core;$(SolutionDir);$(ProjectDir);$(SolutionDir)/External/DiligentCore;$(IncludePath)</IncludePath>
+  </PropertyGroup>
+  <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='PGO Optimize|x64'">
+    <OutDir>$(SolutionDir)\bin\win-$(PlatformTarget)\PGO Profile\</OutDir>
+    <IntDir>obj\$(Platform)\PGO Profile\</IntDir>
+    <EnableMicrosoftCodeAnalysis>false</EnableMicrosoftCodeAnalysis>
+    <IncludePath>$(SolutionDir)/Core;$(SolutionDir);$(ProjectDir);$(SolutionDir)/External/DiligentCore;$(IncludePath)</IncludePath>
+  </PropertyGroup>
+  <ItemDefinitionGroup Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">
+    <ClCompile>
+      <PrecompiledHeader>NotUsing</PrecompiledHeader>
+      <WarningLevel>Level3</WarningLevel>
+      <Optimization>Disabled</Optimization>
+      <PreprocessorDefinitions>WIN32;PLATFORM_WIN32=1;ENGINE_DLL=1;_DEBUG;_LIB;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <CallingConvention>Cdecl</CallingConvention>
+      <RuntimeLibrary>MultiThreadedDebug</RuntimeLibrary>
+      <MultiProcessorCompilation>true</MultiProcessorCompilation>
+      <MinimalRebuild>false</MinimalRebuild>
+      <LanguageStandard>stdcpp17</LanguageStandard>
+      <TreatWarningAsError>true</TreatWarningAsError>
+    </ClCompile>
+    <Link>
+      <SubSystem>Windows</SubSystem>
+      <GenerateDebugInformation>true</GenerateDebugInformation>
+    </Link>
+  </ItemDefinitionGroup>
+  <ItemDefinitionGroup Condition="'$(Configuration)|$(Platform)'=='Release|x64'">
+    <ClCompile>
+      <WarningLevel>Level4</WarningLevel>
+      <PrecompiledHeader>NotUsing</PrecompiledHeader>
+      <Optimization>MaxSpeed</Optimization>
+      <FunctionLevelLinking>true</FunctionLevelLinking>
+      <IntrinsicFunctions>true</IntrinsicFunctions>
+      <PreprocessorDefinitions>WIN32;PLATFORM_WIN32=1;ENGINE_DLL=1;NDEBUG;_LIB;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <RuntimeLibrary>MultiThreaded</RuntimeLibrary>
+      <MultiProcessorCompilation>true</MultiProcessorCompilation>
+      <LanguageStandard>stdcpp17</LanguageStandard>
+      <TreatWarningAsError>true</TreatWarningAsError>
+    </ClCompile>
+    <Link>
+      <SubSystem>Windows</SubSystem>
+      <GenerateDebugInformation>true</GenerateDebugInformation>
+      <EnableCOMDATFolding>true</EnableCOMDATFolding>
+      <OptimizeReferences>true</OptimizeReferences>
+    </Link>
+  </ItemDefinitionGroup>
+  <ItemDefinitionGroup Condition="'$(Configuration)|$(Platform)'=='PGO Profile|x64'">
+    <ClCompile>
+      <WarningLevel>Level3</WarningLevel>
+      <PrecompiledHeader>NotUsing</PrecompiledHeader>
+      <Optimization>MaxSpeed</Optimization>
+      <FunctionLevelLinking>true</FunctionLevelLinking>
+      <IntrinsicFunctions>true</IntrinsicFunctions>
+      <PreprocessorDefinitions>WIN32;PLATFORM_WIN32=1;ENGINE_DLL=1;NDEBUG;_LIB;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <RuntimeLibrary>MultiThreaded</RuntimeLibrary>
+      <MultiProcessorCompilation>true</MultiProcessorCompilation>
+      <LanguageStandard>stdcpp17</LanguageStandard>
+      <TreatWarningAsError>true</TreatWarningAsError>
+    </ClCompile>
+    <Link>
+      <SubSystem>Windows</SubSystem>
+      <GenerateDebugInformation>true</GenerateDebugInformation>
+      <EnableCOMDATFolding>true</EnableCOMDATFolding>
+      <OptimizeReferences>true</OptimizeReferences>
+    </Link>
+  </ItemDefinitionGroup>
+  <ItemDefinitionGroup Condition="'$(Configuration)|$(Platform)'=='PGO Optimize|x64'">
+    <ClCompile>
+      <WarningLevel>Level3</WarningLevel>
+      <PrecompiledHeader>NotUsing</PrecompiledHeader>
+      <Optimization>MaxSpeed</Optimization>
+      <FunctionLevelLinking>true</FunctionLevelLinking>
+      <IntrinsicFunctions>true</IntrinsicFunctions>
+      <PreprocessorDefinitions>WIN32;PLATFORM_WIN32=1;ENGINE_DLL=1;NDEBUG;_LIB;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <RuntimeLibrary>MultiThreaded</RuntimeLibrary>
+      <MultiProcessorCompilation>true</MultiProcessorCompilation>
+      <LanguageStandard>stdcpp17</LanguageStandard>
+      <TreatWarningAsError>true</TreatWarningAsError>
+    </ClCompile>
+    <Link>
+      <SubSystem>Windows</SubSystem>
+      <GenerateDebugInformation>true</GenerateDebugInformation>
+      <EnableCOMDATFolding>true</EnableCOMDATFolding>
+      <OptimizeReferences>true</OptimizeReferences>
+    </Link>
+  </ItemDefinitionGroup>
+  <ItemGroup>
+    <ClInclude Include="DirectInputManager.h" />
+    <ClInclude Include="DirectXTK\BufferHelpers.h" />
+    <ClInclude Include="DirectXTK\CommonStates.h" />
+    <ClInclude Include="DirectXTK\DirectXHelpers.h" />
+    <ClInclude Include="DirectXTK\SpriteBatch.h" />
+    <ClInclude Include="DirectXTK\VertexTypes.h" />
+    <ClInclude Include="DirectXTK\AlignedNew.h" />
+    <ClInclude Include="DirectXTK\DemandCreate.h" />
+    <ClInclude Include="DirectXTK\common.h" />
+    <ClInclude Include="DirectXTK\PlatformHelpers.h" />
+    <ClInclude Include="DirectXTK\SharedResourcePool.h" />
+    <ClInclude Include="XInputManager.h" />
+    <ClInclude Include="WindowsKeyManager.h" />
+    <ClInclude Include="Renderer.h" />
+	<ClInclude Include="VoxelRenderer\Scene\ChronoVoxelResolver.h" />
+	<ClInclude Include="VoxelRenderer\Scene\ChronoVoxelResolverSupport.h" />
+	<ClInclude Include="VoxelRenderer\Compact\GpuTileAssetRegistry.h" />
+	<ClInclude Include="VoxelRenderer\Compact\GpuTileFrameAssembler.h" />
+	<ClInclude Include="VoxelRenderer\Compact\GpuTilePacketValidator.h" />
+	<ClInclude Include="VoxelRenderer\Compact\GpuTileReferenceExpander.h" />
+	<ClInclude Include="VoxelRenderer\Compact\GpuTileSceneTypes.h" />
+	<ClInclude Include="VoxelRenderer\Backend\DiligentVoxelRenderer.h" />
+	<ClInclude Include="VoxelRenderer\Backend\DiligentVoxelBufferPolicy.h" />
+	<ClInclude Include="VoxelRenderer\Backend\DiligentVoxelFaceStream.h" />
+	<ClInclude Include="VoxelRenderer\Backend\DiligentVoxelGpuTypes.h" />
+	<ClInclude Include="VoxelRenderer\Backend\DiligentVoxelMemoryTelemetry.h" />
+	<ClInclude Include="VoxelRenderer\Backend\DiligentVoxelShaderSources.h" />
+	<ClInclude Include="VoxelRenderer\Backend\Shaders\DiligentVoxelShaders.inl" />
+	<ClInclude Include="VoxelRenderer\Backend\Shaders\InstancedVoxelShader.inl" />
+	<ClInclude Include="VoxelRenderer\Backend\Shaders\FxaaShader.inl" />
+	<ClInclude Include="VoxelRenderer\Backend\Shaders\VoxelGtaoShader.inl" />
+	<ClInclude Include="VoxelRenderer\Backend\Shaders\VoxelEnhancedPresentShader.inl" />
+	<ClInclude Include="VoxelRenderer\Backend\Shaders\ModelSliceShader.inl" />
+	<ClInclude Include="VoxelRenderer\Backend\PresentationResizeDebouncer.h" />
+	<ClInclude Include="VoxelRenderer\Runtime\GpuTelemetryWindow.h" />
+	<ClInclude Include="VoxelRenderer\Runtime\EnhancedQualityPolicy.h" />
+	<ClInclude Include="VoxelRenderer\Runtime\VoxelRenderTypes.h" />
+	<ClInclude Include="VoxelRenderer\Runtime\VoxelDevelopmentPolicy.h" />
+	<ClInclude Include="VoxelRenderer\Runtime\VoxelPathQualityStatus.h" />
+	<ClInclude Include="VoxelRenderer\Profile\VoxelProfileSettings.h" />
+	<ClInclude Include="VoxelRenderer\Profile\VoxelProfileSettingsInternal.h" />
+	<ClInclude Include="VoxelRenderer\Runtime\VoxelRuntimeStatus.h" />
+    <ClInclude Include="SoundManager.h" />
+    <ClInclude Include="WindowsMouseManager.h" />
+    <ClInclude Include="Common.h" />
+  </ItemGroup>
+  <ItemGroup>
+    <ClCompile Include="DirectInputManager.cpp" />
+    <ClCompile Include="DirectXTK\BufferHelpers.cpp" />
+    <ClCompile Include="DirectXTK\CommonStates.cpp" />
+    <ClCompile Include="DirectXTK\SpriteBatch.cpp" />
+    <ClCompile Include="DirectXTK\VertexTypes.cpp" />
+    <ClCompile Include="XInputManager.cpp" />
+    <ClCompile Include="WindowsKeyManager.cpp">
+      <DeploymentContent>false</DeploymentContent>
+    </ClCompile>
+    <ClCompile Include="Renderer.cpp" />
+	<ClCompile Include="VoxelRenderer\Scene\ChronoVoxelResolver.cpp" />
+	<ClCompile Include="VoxelRenderer\Scene\ChronoVoxelResolverSupport.cpp" />
+	<ClCompile Include="VoxelRenderer\Compact\GpuTileAssetRegistry.cpp" />
+	<ClCompile Include="VoxelRenderer\Compact\GpuTileFrameAssembler.cpp" />
+	<ClCompile Include="VoxelRenderer\Compact\GpuTilePacketValidator.cpp" />
+	<ClCompile Include="VoxelRenderer\Compact\GpuTileReferenceExpander.cpp" />
+    <ClCompile Include="VoxelRenderer\Backend\DiligentVoxelRenderer.cpp" />
+	<ClCompile Include="VoxelRenderer\Backend\DiligentVoxelCompactRenderer.cpp" />
+	<ClCompile Include="VoxelRenderer\Backend\DiligentVoxelGpuTiming.cpp" />
+	<ClCompile Include="VoxelRenderer\Backend\DiligentVoxelEnhancedRenderer.cpp" />
+	<ClCompile Include="VoxelRenderer\Backend\DiligentVoxelResources.cpp" />
+	<ClCompile Include="VoxelRenderer\Backend\DiligentVoxelMemoryTelemetry.cpp" />
+	<ClCompile Include="VoxelRenderer\Backend\DiligentVoxelShaderSources.cpp" />
+	<ClCompile Include="VoxelRenderer\Profile\VoxelProfileSettings.cpp" />
+	<ClCompile Include="VoxelRenderer\Profile\VoxelProfileAssets.cpp" />
+	<ClCompile Include="VoxelRenderer\Profile\VoxelProfileGpuRegistry.cpp" />
+    <ClCompile Include="SoundManager.cpp" />
+    <ClCompile Include="WindowsMouseManager.cpp" />
+  </ItemGroup>
+  <ItemGroup>
+    <None Include="DirectXTK\SpriteEffect_SpritePixelShader.inc" />
+    <None Include="DirectXTK\SpriteEffect_SpriteVertexShader.inc" />
+	</ItemGroup>
+  <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
+  <ImportGroup Label="ExtensionTargets">
+  </ImportGroup>
+</Project>

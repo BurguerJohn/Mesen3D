@@ -1,0 +1,15 @@
+{
+  "name": "DiligentCore",
+  "repository": "https://github.com/DiligentGraphics/DiligentCore.git",
+  "tag": "API256008",
+  "commit": "258a2eac1cc0bd4a62cfbaa15c6c652f8321ace6",
+  "license": "Apache-2.0",
+  "licenseFile": "External/DiligentCore/License.txt",
+  "runtimePackage": {
+    "id": "DiligentGraphics.DiligentEngine.Core",
+    "version": "2.5.6-api8",
+    "url": "https://api.nuget.org/v3-flatcontainer/diligentgraphics.diligentengine.core/2.5.6-api8/diligentgraphics.diligentengine.core.2.5.6-api8.nupkg",
+    "sha256": "52233fa6d43c7d5ab7f5ab7d19ba197efbd7cc2e658eaa1f62c887ced34c3847",
+    "d3d11RuntimeSha256": "5f446df7c0cfb90b6618bd82a7112f4eb244bc497924979c243e039d86f72dd2"
+  }
+}

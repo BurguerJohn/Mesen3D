@@ -1,0 +1,947 @@
+<Window
+	xmlns="https://github.com/avaloniaui"
+	xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+	xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+	xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+	xmlns:c="using:Mesen.Controls"
+	xmlns:dvm="using:Mesen.Debugger.ViewModels"
+	xmlns:dc="using:Mesen.Debugger.Controls"
+	mc:Ignorable="d"
+	d:DesignWidth="1400"
+	d:DesignHeight="850"
+	x:Class="Mesen.Debugger.Windows.VoxelAreaEditorWindow"
+	x:DataType="dvm:VoxelAreaEditorViewModel"
+	Width="1400"
+	Height="850"
+	MinWidth="1000"
+	MinHeight="650"
+	Title="Voxel Area Editor"
+	Icon="/Assets/Edit.png"
+>
+	<Design.DataContext>
+		<dvm:VoxelAreaEditorViewModel />
+	</Design.DataContext>
+
+	<Window.Styles>
+		<Style Selector="TextBlock.sectionHint">
+			<Setter Property="FontSize" Value="11" />
+			<Setter Property="Opacity" Value="0.72" />
+			<Setter Property="TextWrapping" Value="Wrap" />
+		</Style>
+		<Style Selector="Button.layerButton">
+			<Setter Property="MinHeight" Value="32" />
+			<Setter Property="Margin" Value="2" />
+		</Style>
+		<Style Selector="Button.primaryAction">
+			<Setter Property="MinHeight" Value="32" />
+			<Setter Property="Padding" Value="16 5" />
+			<Setter Property="FontWeight" Value="Bold" />
+		</Style>
+		<Style Selector="NumericUpDown.compactValue">
+			<Setter Property="Width" Value="68" />
+		</Style>
+	</Window.Styles>
+
+	<Grid RowDefinitions="Auto,*,Auto">
+		<Border
+			Padding="10 8"
+			BorderBrush="{DynamicResource ThemeBorderLowBrush}"
+			BorderThickness="0 0 0 1"
+		>
+			<Grid
+				ColumnDefinitions="Auto,*,Auto,Auto,Auto,Auto,Auto"
+				ColumnSpacing="10"
+			>
+				<StackPanel VerticalAlignment="Center">
+					<TextBlock
+						FontSize="18"
+						FontWeight="Bold"
+						Text="Voxel Area Editor"
+					/>
+					<TextBlock
+						Classes="sectionHint"
+						Text="Author reusable 8x8 voxel assets"
+					/>
+				</StackPanel>
+				<StackPanel
+					Grid.Column="1"
+					VerticalAlignment="Center"
+				>
+					<TextBlock
+						FontWeight="Bold"
+						Text="{Binding SelectionStatus}"
+						TextTrimming="CharacterEllipsis"
+					/>
+					<TextBlock
+						Classes="sectionHint"
+						Text="Select a screen region, choose one layer, then edit its reusable tiles."
+					/>
+				</StackPanel>
+				<Button
+					Grid.Column="2"
+					Classes="primaryAction"
+					Click="OnSelectAreaClick"
+					Content="Select area"
+					ToolTip.Tip="Freeze the current frame and choose two corners in the editor canvas"
+				/>
+				<TextBlock
+					Grid.Column="3"
+					MinWidth="125"
+					VerticalAlignment="Center"
+					TextAlignment="Center"
+					Text="{Binding DirtyStatus}"
+				/>
+				<Button
+					Grid.Column="4"
+					MinWidth="104"
+					Padding="12 5"
+					Click="OnExportPngClick"
+					Content="Export PNG"
+					IsEnabled="{Binding CanExportSelection}"
+					ToolTip.Tip="Save the active layer and irregular pixel mask using captured SNES colors; transparent edges are cropped into prints/ROM-SHA256"
+				/>
+				<Button
+					Grid.Column="5"
+					MinWidth="84"
+					Padding="12 5"
+					Click="OnRevertClick"
+					Content="Revert"
+					ToolTip.Tip="Discard unsaved map and tile-property changes"
+				/>
+				<Button
+					Grid.Column="6"
+					Classes="primaryAction"
+					MinWidth="84"
+					Click="OnSaveClick"
+					Content="Save"
+					ToolTip.Tip="Save maps and reusable tile properties"
+				/>
+			</Grid>
+		</Border>
+
+		<Grid
+			Grid.Row="1"
+			Margin="10"
+			ColumnDefinitions="230,*,360"
+			ColumnSpacing="10"
+		>
+			<Grid RowDefinitions="Auto,Auto,*">
+				<c:GroupBox Header="1. Editing layer">
+					<StackPanel Spacing="6">
+						<UniformGrid Columns="2">
+							<Button Classes="layerButton" Tag="0" Click="OnLayerClick" Content="BG1" />
+							<Button Classes="layerButton" Tag="1" Click="OnLayerClick" Content="BG2" />
+							<Button Classes="layerButton" Tag="2" Click="OnLayerClick" Content="BG3" />
+							<Button Classes="layerButton" Tag="3" Click="OnLayerClick" Content="BG4" />
+							<Button Classes="layerButton" Tag="4" Click="OnLayerClick" Content="OBJ" />
+						</UniformGrid>
+						<Border
+							Padding="7 5"
+							BorderBrush="{DynamicResource ThemeBorderLowBrush}"
+							BorderThickness="1"
+						>
+							<StackPanel>
+								<TextBlock
+									FontWeight="Bold"
+									Foreground="LimeGreen"
+									Text="{Binding ActiveLayerName, StringFormat='EDITING: {0}'}"
+								/>
+								<TextBlock
+									Classes="sectionHint"
+									Text="{Binding ActiveLayerTileCount, StringFormat='{}{0} reusable tiles'}"
+								/>
+							</StackPanel>
+						</Border>
+					</StackPanel>
+				</c:GroupBox>
+
+				<c:GroupBox
+					Grid.Row="1"
+					Margin="0 7 0 0"
+					Header="2. What to edit"
+				>
+					<StackPanel Spacing="6">
+						<RadioButton
+							Tag="0"
+							GroupName="VoxelPaintChannel"
+							IsChecked="True"
+							Click="OnPaintChannelClick"
+							Content="Bump / height"
+							ToolTip.Tip="Voxel height and depth"
+						/>
+						<RadioButton
+							Tag="1"
+							GroupName="VoxelPaintChannel"
+							Click="OnPaintChannelClick"
+							Content="Luminosity"
+							ToolTip.Tip="Self illumination and emission"
+						/>
+						<RadioButton
+							Tag="2"
+							GroupName="VoxelPaintChannel"
+							Click="OnPaintChannelClick"
+							Content="Reflection"
+							ToolTip.Tip="Surface reflectivity"
+						/>
+						<RadioButton
+							Tag="3"
+							GroupName="VoxelPaintChannel"
+							Click="OnPaintChannelClick"
+							Content="3D model alignment"
+							ToolTip.Tip="Show the model ghost; painting is disabled"
+						/>
+					</StackPanel>
+				</c:GroupBox>
+
+				<c:GroupBox
+					Grid.Row="2"
+					Margin="0 7 0 0"
+					Header="Saved asset selections"
+				>
+					<Grid RowDefinitions="Auto,*,Auto,Auto">
+						<TextBlock
+							Classes="sectionHint"
+							Text="Store this group of 8x8 positions and reopen it later."
+						/>
+						<ListBox
+							Grid.Row="1"
+							MinHeight="120"
+							Margin="0 7 0 0"
+							ItemsSource="{Binding SavedAssets}"
+							SelectedItem="{Binding SelectedSavedAsset, Mode=TwoWay}"
+						>
+							<ListBox.ItemTemplate>
+								<DataTemplate x:DataType="dvm:VoxelAreaSavedAssetViewModel">
+									<StackPanel Margin="2 4">
+										<TextBlock FontWeight="Bold" Text="{Binding Name}" />
+										<TextBlock
+											Classes="sectionHint"
+											Text="{Binding Details}"
+										/>
+									</StackPanel>
+								</DataTemplate>
+							</ListBox.ItemTemplate>
+						</ListBox>
+						<TextBox
+							Grid.Row="2"
+							Margin="0 7 0 0"
+							Watermark="Selection name"
+							Text="{Binding AssetCollectionName, Mode=TwoWay}"
+						/>
+						<Grid
+							Grid.Row="3"
+							Margin="0 7 0 0"
+							ColumnDefinitions="*,*,*"
+							ColumnSpacing="5"
+						>
+							<Button Click="OnSaveAssetClick" Content="Store" />
+							<Button Grid.Column="1" Click="OnLoadAssetClick" Content="Open" />
+							<Button Grid.Column="2" Click="OnDeleteAssetClick" Content="Delete" />
+						</Grid>
+					</Grid>
+				</c:GroupBox>
+			</Grid>
+
+			<Border
+				Grid.Column="1"
+				BorderBrush="{DynamicResource ThemeBorderLowBrush}"
+				BorderThickness="1"
+			>
+				<Grid RowDefinitions="Auto,Auto,Auto,*,Auto">
+					<Border
+						Padding="10 7"
+						BorderBrush="{DynamicResource ThemeBorderLowBrush}"
+						BorderThickness="0 0 0 1"
+					>
+						<Grid ColumnDefinitions="*,Auto">
+							<StackPanel>
+								<TextBlock
+									FontSize="15"
+									FontWeight="Bold"
+									Text="{Binding ActivePaintChannelTitle}"
+								/>
+								<TextBlock
+									Classes="sectionHint"
+									Text="Paint directly on the map. The grid follows reusable 8x8 tile boundaries."
+								/>
+							</StackPanel>
+							<CheckBox
+								Grid.Column="1"
+								VerticalAlignment="Center"
+								Content="Overlay texture"
+								IsChecked="{Binding ShowTextureOverlay, Mode=TwoWay}"
+							/>
+						</Grid>
+					</Border>
+
+					<Border
+						Grid.Row="1"
+						Padding="10 7 2 1"
+						BorderBrush="{DynamicResource ThemeBorderLowBrush}"
+						BorderThickness="0 0 0 1"
+					>
+						<WrapPanel>
+							<TextBlock
+								Margin="0 0 6 6"
+								VerticalAlignment="Center"
+								FontWeight="Bold"
+								Text="Brush gray"
+							/>
+							<Slider
+								Width="170"
+								Margin="0 0 6 6"
+								Minimum="0"
+								Maximum="255"
+								Value="{Binding BrushGray, Mode=TwoWay}"
+							/>
+							<NumericUpDown
+								Classes="compactValue"
+								Margin="0 0 12 6"
+								Minimum="0"
+								Maximum="255"
+								Value="{Binding BrushGray, Mode=TwoWay}"
+							/>
+							<TextBlock Margin="0 0 6 6" VerticalAlignment="Center" Text="Size" />
+							<NumericUpDown
+								Classes="compactValue"
+								Margin="0 0 12 6"
+								Minimum="1"
+								Maximum="16"
+								Value="{Binding BrushSize, Mode=TwoWay}"
+							/>
+							<TextBlock Margin="0 0 6 6" VerticalAlignment="Center" Text="Zoom" />
+							<NumericUpDown
+								Classes="compactValue"
+								Margin="0 0 12 6"
+								Minimum="1"
+								Maximum="24"
+								Value="{Binding Zoom, Mode=TwoWay}"
+							/>
+							<TextBlock Margin="0 0 6 6" VerticalAlignment="Center" Text="Overlay" />
+							<Slider
+								Width="120"
+								Margin="0 0 6 6"
+								Minimum="0"
+								Maximum="100"
+								IsEnabled="{Binding ShowTextureOverlay}"
+								Value="{Binding TextureOverlayOpacity, Mode=TwoWay}"
+							/>
+							<TextBlock
+								MinWidth="38"
+								Margin="0 0 6 6"
+								VerticalAlignment="Center"
+								Text="{Binding TextureOverlayOpacity, StringFormat='{}{0}%'}"
+							/>
+						</WrapPanel>
+					</Border>
+
+					<Border
+						Grid.Row="2"
+						Padding="10 6 2 1"
+						BorderBrush="{DynamicResource ThemeBorderLowBrush}"
+						BorderThickness="0 0 0 1"
+					>
+						<StackPanel Spacing="4">
+							<WrapPanel>
+								<ToggleButton
+									MinWidth="92"
+									Margin="0 0 6 5"
+									Content="Edit mask"
+									IsChecked="{Binding IsMaskEditMode, Mode=TwoWay}"
+									ToolTip.Tip="Limit map painting and generators without changing 8x8 models or transforms"
+								/>
+								<ComboBox
+									Width="132"
+									Margin="0 0 6 5"
+									ItemsSource="{Binding MaskTools}"
+									SelectedIndex="{Binding MaskToolIndex, Mode=TwoWay}"
+								/>
+								<ComboBox
+									Width="100"
+									Margin="0 0 6 5"
+									ItemsSource="{Binding MaskCombineModes}"
+									SelectedIndex="{Binding MaskCombineModeIndex, Mode=TwoWay}"
+								/>
+								<TextBlock Margin="0 0 4 5" VerticalAlignment="Center" Text="Size" />
+								<NumericUpDown
+									Width="58"
+									Margin="0 0 7 5"
+									Minimum="1"
+									Maximum="32"
+									Value="{Binding MaskBrushSize, Mode=TwoWay}"
+								/>
+								<CheckBox
+									Margin="0 0 8 5"
+									VerticalAlignment="Center"
+									Content="8-neighbor"
+									IsChecked="{Binding MaskEightConnected, Mode=TwoWay}"
+								/>
+								<Button Margin="0 0 4 5" Click="OnUndoClick" Content="Undo" IsEnabled="{Binding CanUndo}" />
+								<Button Margin="0 0 4 5" Click="OnRedoClick" Content="Redo" IsEnabled="{Binding CanRedo}" />
+							</WrapPanel>
+							<WrapPanel>
+								<Button Margin="0 0 4 4" Click="OnMaskAllClick" Content="All" />
+								<Button Margin="0 0 4 4" Click="OnMaskClearClick" Content="Clear" />
+								<Button Margin="0 0 4 4" Click="OnMaskInvertClick" Content="Invert" />
+								<Button Margin="0 0 4 4" Click="OnMaskGrowClick" Content="Grow" />
+								<Button Margin="0 0 4 4" Click="OnMaskShrinkClick" Content="Shrink" />
+								<Button Margin="0 0 8 4" Click="OnMaskOutlineClick" Content="Outline" />
+								<TextBlock
+									VerticalAlignment="Center"
+									Classes="sectionHint"
+									Text="{Binding PixelMaskStatus}"
+								/>
+							</WrapPanel>
+							<TextBlock
+								Classes="sectionHint"
+								Text="Mask affects map pixels only. Shift adds, Alt or right-click subtracts, Ctrl intersects; double-click closes a polygon. Reused identical texels still update every alias listed above."
+							/>
+						</StackPanel>
+					</Border>
+
+					<ScrollViewer
+						Grid.Row="3"
+						HorizontalScrollBarVisibility="Auto"
+						VerticalScrollBarVisibility="Auto"
+						AllowAutoHide="False"
+					>
+						<Border
+							HorizontalAlignment="Left"
+							VerticalAlignment="Top"
+							Background="#202020"
+							BorderBrush="#606060"
+							BorderThickness="1"
+						>
+							<dc:PictureViewer
+								x:Name="BumpViewer"
+								Source="{Binding ActiveBumpBitmap}"
+								Zoom="{Binding Zoom}"
+								GridSizeX="8"
+								GridSizeY="8"
+								ShowGrid="True"
+								ShowMousePosition="False"
+								AllowSelection="False"
+								PositionClicked="OnBumpPositionClicked"
+								PointerMoved="OnBumpPointerMoved"
+								PointerReleased="OnBumpPointerReleased"
+								PointerExited="OnBumpPointerExited"
+								PointerWheelChanged="OnCanvasPointerWheelChanged"
+							/>
+						</Border>
+					</ScrollViewer>
+
+					<Border
+						Grid.Row="4"
+						Padding="10 7"
+						BorderBrush="{DynamicResource ThemeBorderLowBrush}"
+						BorderThickness="0 1 0 0"
+					>
+						<Grid ColumnDefinitions="Auto,Auto,180,*" ColumnSpacing="8">
+							<Button
+								Padding="12 4"
+								Click="OnPlacePivotClick"
+								Content="Place pivot"
+								ToolTip.Tip="Place one assembly pivot; each reusable tile stores its distance from that shared point"
+							/>
+							<TextBlock
+								Grid.Column="1"
+								VerticalAlignment="Center"
+								Text="Fold 0 to 90 degrees"
+							/>
+							<Slider
+								Grid.Column="2"
+								Minimum="0"
+								Maximum="1"
+								TickFrequency="0.01"
+								IsEnabled="{Binding HasActivePivot}"
+								Value="{Binding PivotRotation, Mode=TwoWay}"
+								ToolTip.Tip="0 keeps the assembly flat; 1 folds every edited tile +90 degrees"
+							/>
+							<TextBlock
+								Grid.Column="3"
+								VerticalAlignment="Center"
+								Text="{Binding PivotStatus}"
+								TextTrimming="CharacterEllipsis"
+							/>
+						</Grid>
+					</Border>
+				</Grid>
+			</Border>
+
+			<TabControl
+				x:Name="ToolsTabControl"
+				Grid.Column="2"
+			>
+				<TabItem Header="Map">
+					<ScrollViewer
+						HorizontalScrollBarVisibility="Disabled"
+						VerticalScrollBarVisibility="Auto"
+						AllowAutoHide="False"
+					>
+						<StackPanel Margin="0 0 3 0">
+					<c:GroupBox Header="Map adjustments">
+						<StackPanel Spacing="7">
+							<TextBlock
+								Classes="sectionHint"
+								Text="These tools affect the current map and selected reusable 8x8 tiles."
+							/>
+							<Grid ColumnDefinitions="82,*,50" ColumnSpacing="7">
+								<TextBlock VerticalAlignment="Center" Text="Offset" />
+								<Slider
+									Grid.Column="1"
+									Minimum="-255"
+									Maximum="255"
+									TickFrequency="1"
+									Value="{Binding ValueAdjustmentOffset, Mode=TwoWay}"
+									ToolTip.Tip="Non-destructive preview relative to values at the start of the adjustment"
+								/>
+								<TextBlock
+									Grid.Column="2"
+									VerticalAlignment="Center"
+									TextAlignment="Right"
+									Text="{Binding ValueAdjustmentOffset, StringFormat='{}{0:+0;-0;0}'}"
+								/>
+							</Grid>
+							<Grid ColumnDefinitions="82,*,50" ColumnSpacing="7">
+								<TextBlock VerticalAlignment="Center" Text="Dispersion" />
+								<Slider
+									Grid.Column="1"
+									Minimum="-1"
+									Maximum="7"
+									TickFrequency="0.05"
+									Value="{Binding ValueAdjustmentDispersion, Mode=TwoWay}"
+									ToolTip.Tip="0 is neutral, -1 flattens to the mean, and +1 doubles separation"
+								/>
+								<TextBlock
+									Grid.Column="2"
+									VerticalAlignment="Center"
+									TextAlignment="Right"
+									Text="{Binding ValueAdjustmentDispersion, StringFormat='{}{0:0.##}'}"
+								/>
+							</Grid>
+							<Grid ColumnDefinitions="82,*,50" ColumnSpacing="7">
+								<TextBlock VerticalAlignment="Center" Text="Blur" />
+								<Slider
+									Grid.Column="1"
+									Minimum="0"
+									Maximum="8"
+									TickFrequency="1"
+									IsSnapToTickEnabled="True"
+									Value="{Binding BlurRadius, Mode=TwoWay}"
+									ToolTip.Tip="Apply a mask-aware Gaussian blur after movement stops"
+								/>
+								<TextBlock
+									Grid.Column="2"
+									VerticalAlignment="Center"
+									TextAlignment="Right"
+									Text="{Binding BlurRadius}"
+								/>
+							</Grid>
+							<TextBlock
+								Classes="sectionHint"
+								Text="Blur applies once after movement stops, then returns to zero."
+							/>
+						</StackPanel>
+					</c:GroupBox>
+
+					<c:GroupBox Margin="0 7 0 0" Header="Procedural generator">
+						<StackPanel Spacing="7">
+							<TextBlock
+								Classes="sectionHint"
+								Text="Preview is non-destructive. Every generator uses only geometry and the active pixel mask; game colors never become depth."
+							/>
+							<Button
+								Click="OnRecommendedInitialPreviewClick"
+								Content="Preview recommended initial"
+								IsEnabled="{Binding IsBumpChannelActive}"
+								ToolTip.Tip="OBJ uses a rounded adaptive relief; BG uses a flat seam-free base. Preview never overwrites the saved map."
+							/>
+							<ComboBox
+								HorizontalAlignment="Stretch"
+								ItemsSource="{Binding ProceduralPresets}"
+								SelectedIndex="{Binding ProceduralPresetIndex, Mode=TwoWay}"
+							/>
+							<TextBlock Classes="sectionHint" Text="{Binding ProceduralPresetHelp}" />
+							<Grid ColumnDefinitions="Auto,70,Auto,70" ColumnSpacing="7">
+								<TextBlock VerticalAlignment="Center" Text="Low" />
+								<NumericUpDown Grid.Column="1" Minimum="0" Maximum="255" Value="{Binding ProceduralLow, Mode=TwoWay}" />
+								<TextBlock Grid.Column="2" VerticalAlignment="Center" Text="High" />
+								<NumericUpDown Grid.Column="3" Minimum="0" Maximum="255" Value="{Binding ProceduralHigh, Mode=TwoWay}" />
+							</Grid>
+							<Grid ColumnDefinitions="*,*" ColumnSpacing="7">
+								<ComboBox ItemsSource="{Binding ProceduralScopes}" SelectedIndex="{Binding ProceduralScopeIndex, Mode=TwoWay}" />
+								<ComboBox Grid.Column="1" ItemsSource="{Binding ProceduralCurves}" SelectedIndex="{Binding ProceduralCurveIndex, Mode=TwoWay}" />
+							</Grid>
+							<ComboBox ItemsSource="{Binding ProceduralBlendModes}" SelectedIndex="{Binding ProceduralBlendIndex, Mode=TwoWay}" />
+							<Grid ColumnDefinitions="90,*,48" ColumnSpacing="6">
+								<TextBlock VerticalAlignment="Center" Text="Strength" />
+								<Slider Grid.Column="1" Minimum="0" Maximum="100" Value="{Binding ProceduralStrength, Mode=TwoWay}" />
+								<TextBlock Grid.Column="2" VerticalAlignment="Center" TextAlignment="Right" Text="{Binding ProceduralStrength, StringFormat='{}{0:0}%'}" />
+							</Grid>
+							<Grid ColumnDefinitions="90,*,48" ColumnSpacing="6">
+								<TextBlock VerticalAlignment="Center" Text="Edge feather" />
+								<Slider Grid.Column="1" Minimum="0" Maximum="16" Value="{Binding ProceduralFeather, Mode=TwoWay}" />
+								<TextBlock Grid.Column="2" VerticalAlignment="Center" TextAlignment="Right" Text="{Binding ProceduralFeather, StringFormat='{}{0:0.#} px'}" />
+							</Grid>
+							<Grid ColumnDefinitions="Auto,72,Auto,72" ColumnSpacing="6">
+								<TextBlock VerticalAlignment="Center" Text="Angle" />
+								<NumericUpDown Grid.Column="1" Minimum="-360" Maximum="360" Value="{Binding ProceduralRotation, Mode=TwoWay}" />
+								<TextBlock Grid.Column="2" VerticalAlignment="Center" Text="Frequency" />
+								<NumericUpDown Grid.Column="3" Minimum="0.05" Maximum="64" Increment="0.25" Value="{Binding ProceduralFrequency, Mode=TwoWay}" />
+							</Grid>
+							<Grid ColumnDefinitions="Auto,72,Auto,72" ColumnSpacing="6">
+								<TextBlock VerticalAlignment="Center" Text="Center X" />
+								<NumericUpDown Grid.Column="1" Minimum="-1" Maximum="1" Increment="0.05" Value="{Binding ProceduralCenterX, Mode=TwoWay}" />
+								<TextBlock Grid.Column="2" VerticalAlignment="Center" Text="Y" />
+								<NumericUpDown Grid.Column="3" Minimum="-1" Maximum="1" Increment="0.05" Value="{Binding ProceduralCenterY, Mode=TwoWay}" />
+							</Grid>
+							<Grid ColumnDefinitions="Auto,72,Auto,72" ColumnSpacing="6">
+								<TextBlock VerticalAlignment="Center" Text="Scale X" />
+								<NumericUpDown Grid.Column="1" Minimum="0.05" Maximum="4" Increment="0.05" Value="{Binding ProceduralScaleX, Mode=TwoWay}" />
+								<TextBlock Grid.Column="2" VerticalAlignment="Center" Text="Y" />
+								<NumericUpDown Grid.Column="3" Minimum="0.05" Maximum="4" Increment="0.05" Value="{Binding ProceduralScaleY, Mode=TwoWay}" />
+							</Grid>
+							<Grid ColumnDefinitions="Auto,72,Auto,72" ColumnSpacing="6">
+								<TextBlock VerticalAlignment="Center" Text="Phase" />
+								<NumericUpDown Grid.Column="1" Minimum="-8" Maximum="8" Increment="0.05" Value="{Binding ProceduralPhase, Mode=TwoWay}" />
+								<TextBlock Grid.Column="2" VerticalAlignment="Center" Text="Power" />
+								<NumericUpDown Grid.Column="3" Minimum="0.05" Maximum="16" Increment="0.05" Value="{Binding ProceduralPower, Mode=TwoWay}" />
+							</Grid>
+							<Grid ColumnDefinitions="Auto,72,Auto,72" ColumnSpacing="6">
+								<TextBlock VerticalAlignment="Center" Text="Roundness" />
+								<NumericUpDown Grid.Column="1" Minimum="0" Maximum="1" Increment="0.05" Value="{Binding ProceduralRoundness, Mode=TwoWay}" />
+								<TextBlock Grid.Column="2" VerticalAlignment="Center" Text="Plateau" />
+								<NumericUpDown Grid.Column="3" Minimum="0" Maximum="0.95" Increment="0.05" Value="{Binding ProceduralPlateau, Mode=TwoWay}" />
+							</Grid>
+							<Grid ColumnDefinitions="Auto,62,Auto,62,Auto,56" ColumnSpacing="5">
+								<TextBlock VerticalAlignment="Center" Text="Ring" />
+								<NumericUpDown Grid.Column="1" Minimum="0" Maximum="1.5" Increment="0.05" Value="{Binding ProceduralRingRadius, Mode=TwoWay}" />
+								<TextBlock Grid.Column="2" VerticalAlignment="Center" Text="Width" />
+								<NumericUpDown Grid.Column="3" Minimum="0.01" Maximum="1" Increment="0.05" Value="{Binding ProceduralRingWidth, Mode=TwoWay}" />
+								<TextBlock Grid.Column="4" VerticalAlignment="Center" Text="Steps" />
+								<NumericUpDown Grid.Column="5" Minimum="0" Maximum="16" Value="{Binding ProceduralTerraces, Mode=TwoWay}" />
+							</Grid>
+							<TextBlock Classes="sectionHint" Text="Four-corner plane (%)" />
+							<Grid ColumnDefinitions="Auto,58,Auto,58,Auto,58,Auto,58" ColumnSpacing="4">
+								<TextBlock VerticalAlignment="Center" Text="TL" />
+								<NumericUpDown Grid.Column="1" Minimum="0" Maximum="100" Value="{Binding ProceduralCornerTopLeft, Mode=TwoWay}" />
+								<TextBlock Grid.Column="2" VerticalAlignment="Center" Text="TR" />
+								<NumericUpDown Grid.Column="3" Minimum="0" Maximum="100" Value="{Binding ProceduralCornerTopRight, Mode=TwoWay}" />
+								<TextBlock Grid.Column="4" VerticalAlignment="Center" Text="BL" />
+								<NumericUpDown Grid.Column="5" Minimum="0" Maximum="100" Value="{Binding ProceduralCornerBottomLeft, Mode=TwoWay}" />
+								<TextBlock Grid.Column="6" VerticalAlignment="Center" Text="BR" />
+								<NumericUpDown Grid.Column="7" Minimum="0" Maximum="100" Value="{Binding ProceduralCornerBottomRight, Mode=TwoWay}" />
+							</Grid>
+							<Grid ColumnDefinitions="Auto,70,Auto,80,*" ColumnSpacing="6">
+								<TextBlock VerticalAlignment="Center" Text="Octaves" />
+								<NumericUpDown Grid.Column="1" Minimum="1" Maximum="8" Value="{Binding ProceduralOctaves, Mode=TwoWay}" />
+								<TextBlock Grid.Column="2" VerticalAlignment="Center" Text="Seed" />
+								<NumericUpDown Grid.Column="3" Minimum="-2147483648" Maximum="2147483647" Value="{Binding ProceduralSeed, Mode=TwoWay}" />
+								<CheckBox Grid.Column="4" VerticalAlignment="Center" Content="Invert" IsChecked="{Binding ProceduralInvert, Mode=TwoWay}" />
+							</Grid>
+							<Grid ColumnDefinitions="*,*,*,Auto" ColumnSpacing="5">
+								<Button Click="OnProceduralPreviewClick" Content="Preview" />
+								<Button Grid.Column="1" Click="OnProceduralApplyClick" Content="Apply" IsEnabled="{Binding IsProceduralPreviewActive}" />
+								<Button Grid.Column="2" Click="OnProceduralCancelClick" Content="Cancel" IsEnabled="{Binding IsProceduralPreviewActive}" />
+								<Button Grid.Column="3" Click="OnProceduralSeedClick" Content="New seed" />
+							</Grid>
+							<TextBlock Classes="sectionHint" Text="{Binding ProceduralStatus}" />
+						</StackPanel>
+					</c:GroupBox>
+						</StackPanel>
+					</ScrollViewer>
+				</TabItem>
+
+				<TabItem Header="Voxel">
+					<ScrollViewer
+						HorizontalScrollBarVisibility="Disabled"
+						VerticalScrollBarVisibility="Auto"
+						AllowAutoHide="False"
+					>
+						<StackPanel Margin="0 0 3 0">
+					<c:GroupBox Header="Voxel shape and generation">
+						<StackPanel Spacing="7">
+							<Grid ColumnDefinitions="82,*,50" ColumnSpacing="7">
+								<TextBlock VerticalAlignment="Center" Text="Displace Z" />
+								<Slider
+									Grid.Column="1"
+									Minimum="-64"
+									Maximum="64"
+									TickFrequency="0.1"
+									IsEnabled="{Binding HasActiveTileTransforms}"
+									Value="{Binding Displace, Mode=TwoWay}"
+								/>
+								<TextBlock
+									Grid.Column="2"
+									VerticalAlignment="Center"
+									TextAlignment="Right"
+									Text="{Binding Displace, StringFormat='{}{0:0.##}'}"
+								/>
+							</Grid>
+							<Grid ColumnDefinitions="82,*,50" ColumnSpacing="7">
+								<TextBlock VerticalAlignment="Center" Text="Weight" />
+								<Slider
+									Grid.Column="1"
+									Minimum="0"
+									Maximum="64"
+									TickFrequency="0.1"
+									IsEnabled="{Binding HasActiveTileTransforms}"
+									Value="{Binding Weight, Mode=TwoWay}"
+								/>
+								<TextBlock
+									Grid.Column="2"
+									VerticalAlignment="Center"
+									TextAlignment="Right"
+									Text="{Binding Weight, StringFormat='{}{0:0.##}'}"
+								/>
+							</Grid>
+							<Grid ColumnDefinitions="82,68,*" ColumnSpacing="7">
+								<TextBlock VerticalAlignment="Center" Text="Max depth x" />
+								<NumericUpDown
+									Grid.Column="1"
+									Minimum="0.01"
+									Maximum="64"
+									Increment="0.05"
+									FormatString="0.##"
+									IsEnabled="{Binding HasActiveTileTransforms}"
+									Value="{Binding DepthMultiplier, Mode=TwoWay}"
+								/>
+								<Slider
+									Grid.Column="2"
+									Minimum="0.01"
+									Maximum="8"
+									TickFrequency="0.05"
+									IsEnabled="{Binding HasActiveTileTransforms}"
+									Value="{Binding DepthMultiplier, Mode=TwoWay}"
+									ToolTip.Tip="Multiplies bump depth; white reaches maxDepth times this value"
+								/>
+							</Grid>
+							<Grid ColumnDefinitions="82,68,*" ColumnSpacing="7">
+								<TextBlock VerticalAlignment="Center" Text="Density" />
+								<NumericUpDown
+									Grid.Column="1"
+									Minimum="1"
+									Maximum="4"
+									Increment="1"
+									IsEnabled="{Binding HasActiveTileTransforms}"
+									Value="{Binding Density, Mode=TwoWay}"
+								/>
+								<Slider
+									Grid.Column="2"
+									Minimum="1"
+									Maximum="4"
+									TickFrequency="1"
+									IsSnapToTickEnabled="True"
+									IsEnabled="{Binding HasActiveTileTransforms}"
+									Value="{Binding Density, Mode=TwoWay}"
+								/>
+							</Grid>
+							<Grid ColumnDefinitions="82,68,*" ColumnSpacing="7">
+								<TextBlock VerticalAlignment="Center" Text="Runtime jitter" />
+								<NumericUpDown
+									Grid.Column="1"
+									Minimum="0"
+									Maximum="64"
+									Increment="0.1"
+									FormatString="0.##"
+									IsEnabled="{Binding HasActiveTileTransforms}"
+									Value="{Binding Randomness, Mode=TwoWay}"
+								/>
+								<Slider
+									Grid.Column="2"
+									Minimum="0"
+									Maximum="64"
+									TickFrequency="0.1"
+									IsEnabled="{Binding HasActiveTileTransforms}"
+									Value="{Binding Randomness, Mode=TwoWay}"
+								/>
+							</Grid>
+							<CheckBox
+								IsEnabled="{Binding HasActiveTileTransforms}"
+								IsChecked="{Binding SoftEdgesSelected, Mode=OneWay}"
+								Click="OnSoftEdgesClick"
+								Content="Smooth edge lighting"
+								ToolTip.Tip="Smooths lighting normals for selected reusable 8x8 tiles; unrelated to procedural edge feather"
+							/>
+							<TextBlock Classes="sectionHint" Text="{Binding TileTransformStatus}" />
+						</StackPanel>
+					</c:GroupBox>
+
+					<c:GroupBox Margin="0 7 0 0" Header="Relative paint">
+						<StackPanel Spacing="6">
+							<Grid ColumnDefinitions="Auto,68,*" ColumnSpacing="7">
+								<TextBlock VerticalAlignment="Center" Text="Step" />
+								<NumericUpDown
+									Grid.Column="1"
+									Minimum="1"
+									Maximum="64"
+									Value="{Binding RelativeBrushStep, Mode=TwoWay}"
+								/>
+							</Grid>
+							<TextBlock
+								Classes="sectionHint"
+								Text="Hold Shift: left click increases, right click decreases. Release Shift before applying the same texel again."
+							/>
+						</StackPanel>
+					</c:GroupBox>
+						</StackPanel>
+					</ScrollViewer>
+				</TabItem>
+
+				<TabItem Header="Model">
+					<ScrollViewer
+						HorizontalScrollBarVisibility="Disabled"
+						VerticalScrollBarVisibility="Auto"
+						AllowAutoHide="False"
+					>
+						<StackPanel Margin="0 0 3 0">
+					<c:GroupBox Header="3D model">
+						<StackPanel Spacing="7">
+							<Grid ColumnDefinitions="*,*,Auto" ColumnSpacing="5">
+								<Button
+									Click="OnImportModelClick"
+									Content="Import .glb"
+									ToolTip.Tip="{Binding ModelsDirectoryStatus}"
+								/>
+								<Button
+									Grid.Column="1"
+									Click="OnUseProfileModelClick"
+									Content="Use models/"
+									ToolTip.Tip="{Binding ModelsDirectoryStatus}"
+								/>
+								<Button
+									Grid.Column="2"
+									Click="OnClearModelClick"
+									Content="Clear"
+									IsEnabled="{Binding HasModel3d}"
+								/>
+							</Grid>
+							<ToggleButton
+								HorizontalAlignment="Stretch"
+								IsEnabled="{Binding HasModel3d}"
+								IsChecked="{Binding ModelMoveArmed, Mode=TwoWay}"
+								Content="Drag model over the map"
+								ToolTip.Tip="Drag on the map to move the complete GLB assembly in X/Y"
+							/>
+							<Grid ColumnDefinitions="64,*,*,*" ColumnSpacing="5">
+								<TextBlock VerticalAlignment="Center" Text="Move" />
+								<NumericUpDown
+									Grid.Column="1"
+									Minimum="-4096"
+									Maximum="4096"
+									Increment="0.25"
+									FormatString="X 0.##"
+									IsEnabled="{Binding HasModel3d}"
+									Value="{Binding ModelTranslationX, Mode=TwoWay}"
+								/>
+								<NumericUpDown
+									Grid.Column="2"
+									Minimum="-4096"
+									Maximum="4096"
+									Increment="0.25"
+									FormatString="Y 0.##"
+									IsEnabled="{Binding HasModel3d}"
+									Value="{Binding ModelTranslationY, Mode=TwoWay}"
+								/>
+								<NumericUpDown
+									Grid.Column="3"
+									Minimum="-4096"
+									Maximum="4096"
+									Increment="0.25"
+									FormatString="Z 0.##"
+									IsEnabled="{Binding HasModel3d}"
+									Value="{Binding ModelTranslationZ, Mode=TwoWay}"
+								/>
+							</Grid>
+							<Grid ColumnDefinitions="64,*,*,*" ColumnSpacing="5">
+								<TextBlock VerticalAlignment="Center" Text="Rotate" />
+								<NumericUpDown
+									Grid.Column="1"
+									Minimum="-360"
+									Maximum="360"
+									Increment="1"
+									FormatString="X 0.##"
+									IsEnabled="{Binding HasModel3d}"
+									Value="{Binding ModelRotationX, Mode=TwoWay}"
+								/>
+								<NumericUpDown
+									Grid.Column="2"
+									Minimum="-360"
+									Maximum="360"
+									Increment="1"
+									FormatString="Y 0.##"
+									IsEnabled="{Binding HasModel3d}"
+									Value="{Binding ModelRotationY, Mode=TwoWay}"
+								/>
+								<NumericUpDown
+									Grid.Column="3"
+									Minimum="-360"
+									Maximum="360"
+									Increment="1"
+									FormatString="Z 0.##"
+									IsEnabled="{Binding HasModel3d}"
+									Value="{Binding ModelRotationZ, Mode=TwoWay}"
+								/>
+							</Grid>
+							<Grid ColumnDefinitions="64,*" ColumnSpacing="5">
+								<TextBlock VerticalAlignment="Center" Text="Scale" />
+								<NumericUpDown
+									Grid.Column="1"
+									Minimum="0.0001"
+									Maximum="4096"
+									Increment="0.05"
+									FormatString="0.####"
+									IsEnabled="{Binding HasModel3d}"
+									Value="{Binding ModelScale, Mode=TwoWay}"
+								/>
+							</Grid>
+							<CheckBox
+								Content="Show ghost over map tabs"
+								IsEnabled="{Binding HasModel3d}"
+								IsChecked="{Binding ShowModelGhost, Mode=TwoWay}"
+							/>
+							<Grid ColumnDefinitions="82,*,50" ColumnSpacing="7">
+								<TextBlock VerticalAlignment="Center" Text="Ghost" />
+								<Slider
+									Grid.Column="1"
+									Minimum="0"
+									Maximum="100"
+									IsEnabled="{Binding HasModel3d}"
+									Value="{Binding ModelGhostOpacity, Mode=TwoWay}"
+								/>
+								<TextBlock
+									Grid.Column="2"
+									VerticalAlignment="Center"
+									TextAlignment="Right"
+									Text="{Binding ModelGhostOpacity, StringFormat='{}{0}%'}"
+								/>
+							</Grid>
+							<TextBlock Classes="sectionHint" Text="{Binding Model3dStatus}" />
+						</StackPanel>
+					</c:GroupBox>
+						</StackPanel>
+					</ScrollViewer>
+				</TabItem>
+			</TabControl>
+		</Grid>
+
+		<Border
+			Grid.Row="2"
+			Padding="10 6"
+			BorderBrush="{DynamicResource ThemeBorderLowBrush}"
+			BorderThickness="0 1 0 0"
+		>
+			<Grid RowDefinitions="Auto,Auto">
+				<TextBlock Text="{Binding Status}" TextWrapping="Wrap" />
+				<TextBlock
+					Grid.Row="1"
+					Margin="0 2 0 0"
+					FontFamily="Consolas"
+					Classes="sectionHint"
+					Text="{Binding SelectionStatus}"
+					TextWrapping="Wrap"
+				/>
+			</Grid>
+		</Border>
+	</Grid>
+</Window>
