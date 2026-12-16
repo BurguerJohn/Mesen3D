@@ -37,21 +37,50 @@ void textureReload() {
     publish(12);
     m3d::Reloadable<TextureRevision> texture(device);
     assert(texture.get().red == 12);
+    struct TextureUpdate {
+        TextureRevision& target;
+        TextureRevision pending;
+        void operator()() noexcept {
+            target = std::move(pending);
+        }
+    };
+    m3d::AssetChanges staged;
+    int rebuilt = 0;
     auto reload = [&] {
         std::this_thread::sleep_for(540ms);
-        return texture.refresh([&] { return std::make_unique<TextureRevision>(device); });
+        return texture.refresh(
+            [&] {
+                ++rebuilt;
+                return std::make_unique<TextureRevision>(device);
+            },
+            nullptr, [&](TextureRevision& current, const m3d::AssetChanges& changes)
+                         -> std::optional<TextureUpdate> {
+                staged = changes;
+                for (const auto& name : changes)
+                    if (name.extension() != ".mesh")
+                        return std::nullopt;
+                return TextureUpdate{current, TextureRevision(device)};
+            });
     };
     publish(77);
     assert(reload() && texture.get().red == 77);
+    assert(rebuilt == 0 && staged.size() == 1 && staged[0] == "uv.mesh");
     auto previous = texture.get().albedo;
     auto control = texture.get().mask;
     publish(81, true);
     assert(!reload() && texture.get().albedo.Get() == previous.Get());
+    // A second file cannot hide a corruption that is still on disk.
+    std::ofstream("assets/sibling.mesh") << "valid";
+    assert(!reload() && texture.get().albedo.Get() == previous.Get());
+    assert(staged.size() == 2);
     publish(92, false, true);
     assert(!reload() && texture.get().mask.Get() == control.Get());
     publish(123);
     assert(reload() && texture.get().red == 123);
     assert(texture.get().albedo.Get() != previous.Get());
+    assert(rebuilt == 0 && staged.size() == 2);
+    std::ofstream("assets/film.cso") << "second revision";
+    assert(reload() && rebuilt == 1 && staged.size() == 1 && staged[0] == "film.cso");
     std::cout << "MSH4 texture reload OK\n";
 }
 } // namespace

@@ -3,6 +3,26 @@
   "preview": {
     "backend": "d3d11-msh4",
     "reference": "Crono",
+    "assemblies": [
+      {"parts": ["square-actor-20", "square-actor-21", "square-actor-22", "square-actor-64"], "head": 64},
+      {"parts": ["square-actor-23", "square-actor-24", "square-actor-25", "square-actor-70"], "head": 70},
+      {"parts": ["square-actor-26", "square-actor-27", "square-actor-28", "square-actor-76"], "head": 76},
+      {"parts": ["square-actor-29", "square-actor-30", "square-actor-31", "square-actor-82"], "head": 82},
+      {"parts": ["square-actor-32", "square-actor-33", "square-actor-34", "square-actor-88"], "head": 88},
+      {"parts": ["square-actor-35", "square-actor-36", "square-actor-37", "square-actor-94"], "head": 94},
+      {"parts": ["square-actor-38", "square-actor-39", "square-actor-40", "square-actor-100"], "head": 100},
+      {"parts": ["square-actor-41", "square-actor-42", "square-actor-43", "square-actor-106"], "head": 106},
+      {"parts": ["bell-actor-20", "bell-actor-21", "bell-actor-22", "bell-actor-64"], "head": 64},
+      {"parts": ["bell-actor-23", "bell-actor-24", "bell-actor-25", "bell-actor-70"], "head": 70},
+      {"parts": ["bell-actor-26", "bell-actor-27", "bell-actor-28", "bell-actor-76"], "head": 76},
+      {"parts": ["bell-actor-29", "bell-actor-30", "bell-actor-31", "bell-actor-82"], "head": 82},
+      {"parts": ["bell-actor-32", "bell-actor-88"], "head": 88}
+    ],
+    "details": {
+      "bell-actor-148": [8, 104, 62, 49],
+      "square-actor-148": [-62.4, 78.9, 40, 19],
+      "bell-actor-154": [-241.6, -10.4, 40, 19]
+    },
     "sprites": {
       "Gato": {"scenes": ["gato", "battle"], "palette": 1, "tiles": [104, 142]},
       "Gina": {"scenes": ["living-room", "kitchen"], "palette": 1, "tiles": [384, 390]},

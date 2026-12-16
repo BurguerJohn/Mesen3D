@@ -2,6 +2,7 @@
 #include <m3d/debug.h>
 #include <m3d/gpu_timer.h>
 #include <m3d/msh4.h>
+#include <m3d/reload.h>
 #include <m3d/telemetry.h>
 #include <map>
 #include "NormalsPS.h"
@@ -27,6 +28,21 @@ struct Geometry {
     vector<m3d::msh4::Run> runs;
     vector<SurfaceAtlas> atlases;
 };
+struct MeshResources {
+    map<string, Geometry> meshes;
+    ColorTarget finish;
+    PixelShader cutout;
+};
+struct MeshUpdate {
+    MeshResources& live;
+    MeshResources pending;
+
+    void operator()() noexcept {
+        live.meshes.swap(pending.meshes);
+        swap(live.finish, pending.finish);
+        live.cutout.Swap(pending.cutout);
+    }
+};
 // Lighting is keyed by room, not by geometry. Two maps can deliberately
 // share a backdrop while using distinct baked sky volumes.
 struct Skylight {
@@ -36,24 +52,24 @@ struct Skylight {
 class Graphics final : private Device {
     ComPtr<ID3D11InputLayout> layout;
     ComPtr<ID3D11VertexShader> mesh, shadow, screen;
-    ComPtr<ID3D11PixelShader> materials, lighting, post, occluded, cutout;
+    ComPtr<ID3D11PixelShader> materials, lighting, post, occluded;
     ComPtr<ID3D11SamplerState> linear, compare;
     ComPtr<ID3D11RasterizerState> raster, wireframe;
     Buffer palette, instance;
     ShaderView skin;
-    map<string, Geometry> meshes;
+    MeshResources surfaces;
     map<unsigned, Skylight> skylights;
     const bool shell = m3d::Environment::integer("M3D_SHELL") != 0;
     const m3d::DebugView debug;
     unique_ptr<GpuTimer> gpuTimer;
     m3d::Performance* counters = nullptr;
     Buffer uniformBuffer;
-    ColorTarget albedo, norm, light, image, veil, finish;
+    ColorTarget albedo, norm, light, image, veil;
     DepthTarget zbuffer, shadowMap;
     StagingReadback readback;
     int outputWidth, outputHeight, supersampling, shadowSize;
 
-    SurfaceAtlas uploadAtlas(const m3d::msh4::Atlas& source) {
+    SurfaceAtlas uploadAtlas(const m3d::msh4::Atlas& source, MeshResources& target) {
         static constexpr D3D11_TEXTURE_ADDRESS_MODE modes[] = {
             D3D11_TEXTURE_ADDRESS_CLAMP, D3D11_TEXTURE_ADDRESS_WRAP, D3D11_TEXTURE_ADDRESS_MIRROR};
         const auto mode = modes[source.address];
@@ -61,21 +77,21 @@ class Graphics final : private Device {
         atlas.color = rgba8(source.width, source.height, source.albedo, true);
         atlas.colorFilter = sampler(D3D11_FILTER_ANISOTROPIC, D3D11_COMPARISON_NEVER, mode);
         if (source.mask) {
-            if (!finish.tex)
-                finish = colorTarget(outputWidth * supersampling, outputHeight * supersampling,
-                                     DXGI_FORMAT_R8G8_UNORM);
+            if (!target.finish.tex)
+                target.finish = colorTarget(outputWidth * supersampling, outputHeight * supersampling,
+                                            DXGI_FORMAT_R8G8_UNORM);
             atlas.mask = rgba8(source.width, source.height, source.mask, false);
             atlas.maskFilter = sampler(D3D11_FILTER_MIN_MAG_MIP_POINT, D3D11_COMPARISON_NEVER, mode);
             atlas.flags |= CT_MASKED;
         }
         if (source.cutout) {
-            if (!cutout)
-                cutout = pixelShader(CutoutPS, sizeof(CutoutPS));
+            if (!target.cutout)
+                target.cutout = pixelShader(CutoutPS, sizeof(CutoutPS));
             atlas.flags |= CT_CUTOUT;
         }
         return atlas;
     }
-    void load(Geometry& geometryData, const string& name) {
+    void load(Geometry& geometryData, const string& name, MeshResources& target) {
         auto bytes = readAsset(name + ".mesh");
         require(bytes.size() >= 12, "Header " + name);
         const bool mapped = memcmp(bytes.data(), "MSH4", 4) == 0;
@@ -125,7 +141,7 @@ class Graphics final : private Device {
             geometryData.uv = buffer(8 * vertexCount, D3D11_BIND_VERTEX_BUFFER, extension.uv);
             geometryData.runs = std::move(extension.runs);
             for (const auto& atlas : extension.textures)
-                geometryData.atlases.push_back(uploadAtlas(atlas));
+                geometryData.atlases.push_back(uploadAtlas(atlas, target));
         } else {
             // MSH3 has no material table. Resolve triangle ownership once at
             // load using the rig, preserving original depth and draw order.
@@ -301,7 +317,7 @@ class Graphics final : private Device {
         context->RSSetState(raster.Get());
     }
     void geometry(const Instance& draw, bool sunPass = false) {
-        const auto& data = meshes.at(draw.mesh);
+        const auto& data = surfaces.meshes.at(draw.mesh);
         if (counters) {
             counters->draws += unsigned(data.runs.size());
             counters->triangles += data.count / 3;
@@ -322,7 +338,8 @@ class Graphics final : private Device {
                 context->PSSetSamplers(2, 2, filters);
             }
             if (sunPass)
-                context->PSSetShader((constants.instanceFlags & CT_CUTOUT) ? cutout.Get() : nullptr, nullptr, 0);
+                context->PSSetShader((constants.instanceFlags & CT_CUTOUT) ? surfaces.cutout.Get() : nullptr,
+                                     nullptr, 0);
             context->UpdateSubresource(instance.Get(), 0, nullptr, &constants, 0, 0);
             context->DrawIndexed(run.count, first, 0);
             first += run.count;
@@ -370,10 +387,10 @@ class Graphics final : private Device {
         context->OMSetBlendState(nullptr, nullptr, 0xffffffff);
     }
     Geometry& prepare(const char* mesh) {
-        auto& geometry = meshes[mesh];
+        auto& geometry = surfaces.meshes[mesh];
         if (!geometry.count) {
             Geometry replacement;
-            load(replacement, mesh);
+            load(replacement, mesh, surfaces);
             geometry = std::move(replacement);
         }
         return geometry;
@@ -383,6 +400,21 @@ class Graphics final : private Device {
         if (fresh && room.ao)
             daylight(entry->second, room);
         return entry->second;
+    }
+    optional<MeshUpdate> stageMeshes(const m3d::AssetChanges& files) {
+        for (const auto& file : files)
+            if (file.extension() != ".mesh")
+                return nullopt;
+        // Keep the D3D11 device, readback buffers, light volumes and shaders.
+        // The copy retains existing views by ComPtr. Only new meshes upload.
+        MeshUpdate update{surfaces, surfaces};
+        for (const auto& file : files) {
+            const auto name = file.stem().string();
+            Geometry replacement;
+            load(replacement, name, update.pending);
+            update.pending.meshes[name] = std::move(replacement);
+        }
+        return update;
     }
     void prepareAll() {
         for (const auto& room : RoomRegistry::all) {
@@ -454,8 +486,8 @@ class Graphics final : private Device {
         geometry(constants.instances.front(), true);
         cast(constants, true);
         viewport(outputWidth * supersampling, outputHeight * supersampling);
-        ID3D11RenderTargetView* targets[] = {albedo.color.Get(), norm.color.Get(), finish.color.Get()};
-        context->OMSetRenderTargets(finish.tex ? 3 : 2, targets, zbuffer.depth.Get());
+        ID3D11RenderTargetView* targets[] = {albedo.color.Get(), norm.color.Get(), surfaces.finish.color.Get()};
+        context->OMSetRenderTargets(surfaces.finish.tex ? 3 : 2, targets, zbuffer.depth.Get());
         float clear[4] = {};
         context->ClearRenderTargetView(targets[0], clear);
         context->ClearRenderTargetView(targets[1], clear);
@@ -476,7 +508,7 @@ class Graphics final : private Device {
         ID3D11ShaderResourceView* surfaceViews[] = {albedo.srv.Get(), norm.srv.Get(), shadowMap.srv.Get()};
         context->PSSetShaderResources(0, 3, surfaceViews);
         context->PSSetShaderResources(5, 1, stage.sky.GetAddressOf());
-        context->PSSetShaderResources(9, 1, finish.srv.GetAddressOf());
+        context->PSSetShaderResources(9, 1, surfaces.finish.srv.GetAddressOf());
         context->PSSetShader(occluded.Get(), nullptr, 0);
         cast(constants);
         context->OMSetRenderTargets(1, light.color.GetAddressOf(), nullptr);

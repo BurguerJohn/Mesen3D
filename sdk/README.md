@@ -47,11 +47,30 @@ Em MQSTAGE3 inclua `"shape"` com o nome da malha no bundle. Em MSH3 os conjuntos
 Coloque **uma única** fonte por modelo em `blender/models_src/<nome>.blend`, `.glb` ou `.fbx`. Para uma escultura de estudo, **Salvar modelo no pack** preserva a conversão entre a pose exibida e o espaço local do modelo. Um modelo independente usa coordenadas Blender, com 0,05 unidade por unidade de jogo. No arquivo externo use grupos de vértices por junta, ou `m3d_joint` no objeto ou na coleção. O nome da junta também pode ser usado como nome do objeto ou da coleção. Use `m3d_ignore` para excluir uma malha auxiliar.
 
 * [binding.py](blender/binding.py) conserva a instância, as transformações e a associação das peças. As assinaturas ajudam a conservar edições anteriores sem depender da numeração dos vértices.
-* [compiler.py](blender/compiler.py) usa o depsgraph, triangula a geometria avaliada e transforma normais com a inversa transposta. MQSTAGE3 usa a influência de maior peso. MSH3 combina as duas maiores e normaliza os pesos.
-* [paint.py](blender/paint.py) converte cores de pontos ou cantos e texturas UV simples em sRGB por vértice. Materiais procedurais complexos exigem conversão prévia para imagem ou cores de vértice.
+* [compiler.py](blender/compiler.py) usa o depsgraph, triangula a geometria avaliada e transforma normais com a inversa transposta. MQSTAGE3 usa a influência de maior peso. MSH3 e MSH4 combinam as duas maiores e normalizam os pesos.
+* [paint.py](blender/paint.py) exporta a imagem e os UVs em MSH4 e conserva a cor por vértice nas peças sem imagem e no MQSTAGE3. Materiais procedurais complexos exigem conversão prévia para imagem ou cores de vértice.
 * [formats.py](blender/formats.py) valida os limites de 4.000.000 de vértices e 20.000.000 de índices triangulados, as juntas, os atributos e a geometria. O formato MSH3 limita cada arquivo a 300 MB. Os formatos binários e os índices das instâncias continuam compatíveis com os packs existentes.
 * [sources.py](blender/sources.py) aplica as fontes antes de finalizar a geração dos assets. Os geradores chamam `apply_overrides` depois de escrever as malhas base. O Estúdio também compila fontes no build comum. Uma falha deixa a instalação anterior intacta.
 
-As juntas devem caber na pose do renderizador. Use índices de 0 a 72 em MQSTAGE3 e de 0 a 159 em MSH3. Para cada alvo da seção `blender` em `studio.json`, liste em `model_assets` as malhas que o gerador já recompila com as fontes editáveis. O Estúdio inclui também as fontes das demais áreas. Assim, recompilar a casa preserva as edições salvas na feira.
+As juntas devem caber na pose do renderizador. Use índices de 0 a 72 em MQSTAGE3 e de 0 a 255 por instância em MSH3 e MSH4 do Chrono Trigger. Para cada alvo da seção `blender` em `studio.json`, liste em `model_assets` as malhas que o gerador já recompila com as fontes editáveis. O Estúdio inclui também as fontes das demais áreas. Assim, recompilar a casa preserva as edições salvas na feira.
 
 Mantenha as fontes editáveis no projeto e distribua apenas os assets de execução. Os estudos, snapshots de memória, fontes de modelo e backups são privados. Para confirmar a seleção usada pelo empacotador, execute `python -m tools.studio doctor` e `python -m unittest discover -s tests -p test_distribution.py -v`.
+
+## Malhas MSH4 com UV
+
+O contrato está em [msh4.py](msh4.py) e [msh4.h](include/m3d/msh4.h). Os inteiros são `uint32` em ordem little-endian. Um arquivo com materiais texturizados tem estes blocos em sequência.
+
+| Bloco | Conteúdo |
+| --- | --- |
+| Cabeçalho | `MSH4`, quantidade de vértices e quantidade de índices |
+| Geometria | Vértices MSH3 de 44 bytes, seguidos pelos índices de 32 bits. A tripla procedural original continua disponível para efeitos e segundo peso de junta. |
+| Extensão | `UV04`, quantidade de lotes, quantidade de atlas e CRC32 de todos os bytes restantes |
+| Coordenadas | Dois `float32` por vértice. O exportador separa cantos quando os UVs divergem. |
+| Lotes contíguos | Quantidade de índices, papel e índice do atlas. O índice 0 usa cor de vértice. Os demais começam em 1. A soma cobre todos os triângulos, na ordem original. |
+| Cada atlas | Largura, altura, presença de máscara (0 ou 1) e endereço (0 estender, 1 repetir, 2 espelhar). Seguem o albedo RGBA8 sRGB e, se presente, a máscara RGBA8 linear. A primeira linha corresponde a V = 0. |
+
+Use `role` no rig para indicar `environment` (0), `living` (1) ou `hero` (3). O campo `source` pode indicar outro modelo que contém todas as juntas do primeiro com os mesmos nomes e índices. Uma fonte própria tem precedência. Isso permite reutilizar o protagonista em um conjunto de atores com menos juntas sem atingir outros personagens.
+
+O limite é de 300 MB por arquivo, 65.536 lotes, 128 atlas e 4.096 pixels por eixo. No Blender, ligue uma imagem plana à cor base do Principled BSDF. Ajuste `m3d_resolution` no material (padrão 1024). O nó opcional `M3D_MASK` usa Non-Color e os mesmos UVs. R seleciona um material (0 herda, 1–31 define), G controla a rugosidade e B a intensidade do contorno. A é reservado. Consulte a [tabela de materiais e a escala](../packs/chrono-trigger-us/ART_GUIDE.md).
+
+O renderizador do Chrono lê `jointBase` e `instanceFlags` de `b1`. Os bits 0 e 1 identificam o papel, 2 identifica textura, 3 máscara, 4 recorte por alfa e 5 cenário. O albedo usa mipmaps e filtro anisotrópico. A máscara usa amostragem pontual para preservar IDs. O formato mantém imagens e geometria na mesma unidade de recarga. Com `M3D_DEV_RELOAD=1`, o SDK só troca os recursos depois de validar e enviar a revisão inteira à GPU.

@@ -24,12 +24,30 @@ Cada verificação mantém uma miniatura por cena, o relatório HTML, uma planil
 
 1. Pare em um quadro 3D. **Exportar .blend** cria um estudo na pose da cena. **Exportar em repouso…** isola um modelo de `blender/rig.json`. Os dois incluem as imagens de referência do SNES e do renderizador. Guarde o estudo na pasta da captura. Pode mudar o nome do arquivo.
 2. Ajuste, esculpa, remalhe, duplique ou substitua a geometria. O compilador avalia os modificadores na exportação. Para acrescentar uma peça, duplique outra da junta desejada ou crie a malha na coleção do ator. Defina a propriedade personalizada `m3d_joint` com o nome ou número da junta. Também pode usar grupos de vértices com os nomes do rig. Edite uma instância de cada modelo compartilhado por vez. A alteração se aplica a todas as instâncias. Se a junta estiver oculta, escolha outro quadro ou use o repouso.
-3. Pinte a camada **Paint**, use uma cor base no Principled BSDF ou ligue uma imagem com UV à cor base. O compilador converte o resultado em cor por vértice, por isso a densidade da malha afeta o detalhe. Se a remalha apagar Paint, os novos estudos mantêm uma cor aproximada por peça. Repinte para restaurar os detalhes. Veja os [formatos e limites do SDK](../../sdk/README.md).
+3. Pinte a camada **Paint**, use uma cor base no Principled BSDF ou ligue uma imagem com UV à cor base. No Chrono Trigger, a imagem e a máscara opcional `M3D_MASK` ficam dentro da malha MSH4. As faces sem textura conservam a cor de vértice. MQSTAGE3 continua amostrando a imagem nos vértices. Se uma remalha apagar Paint, os novos estudos mantêm uma cor aproximada por peça. Veja os [formatos e limites do SDK](../../sdk/README.md).
 4. Clique em **Testar .blend / GLB / FBX…** para compilar um candidato isolado. Em **Produção…** também é possível importar GLB ou FBX dentro de um estudo e conferir o encaixe antes de testar. O Blender converte os eixos e o Estúdio ajusta a escala e centraliza o modelo. Confira a orientação e as juntas antes de salvar.
 5. Use **A / B** e **Testar 3D**. Para iterar com o Mesen aberto, selecione um candidato, marque **Recarga automática (dev)** e clique em **Testar 3D**. Teste outra edição ou recompile no mesmo pack. A sessão privada verifica as malhas e os shaders compilados a cada meio segundo. Se a leitura falhar, mantém a última versão válida e registra o aviso em `studio/dev/<sessão>/reload.log`. Mudanças no código da DLL exigem reabrir a sessão.
 6. Para incorporar o trabalho, use **Salvar modelo no pack…** e selecione o ator. O Estúdio prepara uma fonte limpa em `packs/<id>/blender/models_src/<ator>.blend`, testa sua recompilação e guarda a fonte anterior em `studio/model-backups/`. Os geradores de cenário aplicam essas fontes nas próximas compilações. Salvar cria um candidato. Para trocar a versão do jogador, use **Promover**.
 
 Se o player ainda usa uma DLL antiga, comece por **Criar versão de teste** com **Código e shaders**. Selecione essa versão antes de capturar e editar. O estudo conserva a DLL e os modelos da captura original. O Estúdio avisa quando não detecta a opção de recarga na DLL escolhida. Durante a sessão, a barra inferior mostra o resultado da última recarga e **Log da recarga** abre os detalhes.
+
+### Revisar o modelo no D3D11
+
+Escolha a versão de teste do Chrono Trigger e um ator em **Produção…**. Use **Prévia no shader do jogo · D3D11** para abrir a prancha. A CLI usa o último candidato por padrão. Sem nenhum candidato, compila uma versão local. A opção `--installed` exige que a DLL instalada ofereça `RenderActorPreview`.
+
+```powershell
+python -m tools.studio build --pack chrono-trigger-us
+python -m tools.studio preview-actor --pack chrono-trigger-us --actor Crono
+python -m tools.studio preview-actor --pack chrono-trigger-us --actor Gato --trial ID-DO-BUILD
+```
+
+O Estúdio abre a DLL do candidato em um processo separado e usa os shaders desse mesmo build. As cinco vistas de corpo inteiro e o detalhe são renderizados em repouso com iluminação externa fixa. O detalhe enquadra o rosto quando configurado em `preview.faces`. Nos objetos sem cabeça, enquadra a região central da geometria. A altura impressa é a da malha antes da escala da animação.
+
+Para os visitantes da praça, selecione qualquer parte do personagem. A prancha reúne as peças de `preview.assemblies` em `studio.json` e registra os nomes em `actor.parts`. Cada peça continua editável em separado no rig. Use `preview.faces` e `preview.details` para escolher o centro XYZ e a largura do detalhe em unidades de jogo.
+
+O recorte do SNES depende de uma captura compatível com OAM e VRAM e de um mapeamento em `pose_catalog` ou `preview.sprites`. Use `--capture PASTA` para fixar a origem. Sem essa opção o Estúdio procura nas capturas recentes. Guarde `preview.json` junto da prancha para identificar a GPU, o build, os hashes, os ângulos, as contagens e a origem do recorte. Veja o [guia de arte](../../packs/chrono-trigger-us/ART_GUIDE.md).
+
+Ao testar a primeira edição com UV sobre uma versão antiga, o Estúdio recompila a DLL e os shaders na cópia de teste. Para atualizar o atlas durante o jogo, ative **Recarga automática (dev)** e teste outra edição da malha correspondente. O albedo e a máscara fazem parte da mesma revisão de `.mesh`. Uma revisão incompleta mantém a imagem anterior e gera um aviso no log.
 
 ### Instalar e desfazer
 
@@ -95,6 +113,7 @@ A execução normal pelo botão **Jogar 3D** ou **SNES** usa o player instalado 
 | `studio/dev/` | Recursos e log de recarga das sessões de desenvolvimento. |
 | `studio/probes/`, `studio/poses/` | Relatórios de investigação e catálogos offline. |
 | `studio/videos/`, `studio/turnarounds/` | Vídeos comparativos, fichas e giros de modelos. |
+| `studio/previews/` | Pranchas do shader D3D11, imagens individuais e metadados da revisão. |
 | `studio/test-saves/` | Saves de sessões interativas da versão de teste. |
 | `../studio/` | Cache compartilhado do monitor, cópias temporárias do player e exportações avulsas de OBJ. |
 

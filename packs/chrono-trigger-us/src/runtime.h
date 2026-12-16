@@ -184,7 +184,9 @@ struct FrameComposer : SceneAssembler {
                 candidate->prepareAll();
                 return candidate;
             },
-            log);
+            log, [](Graphics& graphics, const m3d::AssetChanges& files) {
+                return graphics.stageMeshes(files);
+            });
         if (log)
             perf.scene = m3d::Performance::elapsed(start) - perf.pose;
         auto& gpu = resources.get();
