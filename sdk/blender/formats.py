@@ -1,4 +1,4 @@
-"""Lossless adapters for the MQSTAGE3 bundle and MSH3 skeletal meshes."""
+"""Lossless adapters for MQSTAGE3, MSH3 and textured MSH4 meshes."""
 from dataclasses import dataclass
 import hashlib
 import json
@@ -7,6 +7,8 @@ import re
 import struct
 
 import numpy as np
+
+from sdk import msh4
 
 MQ_VERTEX = np.dtype([("p", "<3f"), ("normal", "4i1"), ("color", "4u1"), ("style", "u1"),
                       ("joint", "u1"), ("wind", "u1"), ("flex", "u1")])
@@ -37,6 +39,8 @@ class Model:
     joints: dict
     rest: tuple = ()
     hidden: tuple = ()
+    role: int = 0
+    source: str = ""
 
     @property
     def dtype(self):
@@ -96,7 +100,34 @@ class Rig:
                 raise ValueError(f"{name} · junta oculta fora do rig.")
             if rest and (np.asarray(rest).size != len(rest)*12 or not np.isfinite(np.asarray(rest)).all()):
                 raise ValueError(f"{name} · matrizes de repouso inválidas.")
-            self.models[name.casefold()] = Model(name, filename, shape, slots, tuple(rest), tuple(hidden))
+            role = spec.get("role", "environment")
+            if role not in msh4.ROLES:
+                raise ValueError(f"{name} · função de iluminação desconhecida.")
+            self.models[name.casefold()] = Model(name, filename, shape, slots, tuple(rest), tuple(hidden),
+                                                 msh4.ROLES[role], spec.get("source", ""))
+        for model in self.models.values():
+            if model.source:
+                parent = self.model(model.source)
+                if (parent.source or parent.shape or model.shape or parent.asset == model.asset
+                        or not model.joints.items() <= parent.joints.items()):
+                    raise ValueError(f"{model.name} · juntas incompatíveis com a fonte {parent.name}.")
+
+    def roles(self, asset):
+        roles = np.zeros(CT_JOINTS, np.uint8)
+        for model in self.models.values():
+            if model.asset == asset:
+                roles[list(model.joints.values())] = model.role
+        return roles
+
+    def targets(self, model):
+        """An explicit source on an alias takes precedence over the shared model."""
+        yield model
+        for other in self.models.values():
+            if (other.source.casefold() == model.name.casefold()
+                    and not any(p.stem.casefold() == other.name.casefold() and
+                                p.suffix.lower() in {".blend", ".glb", ".fbx"}
+                                for p in (self.pack / "blender/models_src").glob("*"))):
+                yield other
 
     def model(self, name):
         result = self.models.get(str(name).casefold())
@@ -114,7 +145,7 @@ class Rig:
             if model.name in seen:
                 raise ValueError(f"Mantenha apenas uma fonte editável para {model.name}.")
             seen.add(model.name)
-            if assets is None or model.asset in assets:
+            if assets is None or any(item.asset in assets for item in self.targets(model)):
                 yield model, path
 
 
@@ -122,6 +153,9 @@ class Rig:
 class Mesh:
     vertices: np.ndarray
     faces: np.ndarray
+    texcoords: np.ndarray = None
+    surfaces: tuple = ()
+    slots: np.ndarray = None
 
     @property
     def owners(self):
@@ -129,18 +163,68 @@ class Mesh:
 
     def select(self, mask):
         ids, local = np.unique(self.faces[mask].ravel(), return_inverse=True)
-        return Mesh(self.vertices[ids], local.astype("<u4").reshape(-1, 3))
+        return Mesh(self.vertices[ids], local.astype("<u4").reshape(-1, 3),
+                    self.texcoords[ids] if self.texcoords is not None else None, self.surfaces,
+                    self.slots[mask] if self.slots is not None else None)
+
+    def extension(self):
+        """Keep the original triangle order. Adjacent surfaces share a draw call."""
+        if self.texcoords is None or self.slots is None:
+            return b""
+        runs, atlases = [], {}
+        starts = np.r_[0, 1 + np.flatnonzero(np.diff(self.slots)), len(self.slots)]
+        for start, end in zip(starts, starts[1:]):
+            material = self.surfaces[self.slots[start]]
+            image = atlases.setdefault(material.atlas, len(atlases)+1) if material.atlas else 0
+            runs.append((int(end-start)*3, material.role, image))
+        if not atlases:
+            return b""
+        return msh4.encode(self.texcoords.astype("<f4", copy=False).tobytes(), runs, list(atlases),
+                           len(self.vertices), self.faces.size)
+
+    def save_mesh(self, path):
+        """Serialize an independent actor or scene, including its used images."""
+        self.validate()
+        if self.vertices.dtype != CT_VERTEX:
+            raise ValueError("Apenas geometria MSH3 ou MSH4 é válida neste arquivo.")
+        extension = self.extension()
+        with Path(path).open("wb") as stream:
+            stream.write(msh4.HEADER.pack(b"MSH4" if extension else b"MSH3", len(self.vertices), self.faces.size))
+            self.vertices.tofile(stream)
+            self.faces.astype("<u4", copy=False).tofile(stream)
+            stream.write(extension)
 
     def signatures(self, slots):
         """Describe a part independently of the surrounding bundle's indices."""
         owners = self.owners
         result = {}
+        images = {}
         for slot in slots:
             faces = self.faces[owners == slot]
             if len(faces):
                 ids, local = np.unique(faces.ravel(), return_inverse=True)
                 checksum = hashlib.sha256(self.vertices[ids].tobytes())
                 checksum.update(local.astype("<u4").tobytes())
+                if self.texcoords is not None:
+                    checksum.update(self.texcoords[ids].tobytes())
+                    # Use local material numbers so edits in another actor
+                    # cannot invalidate this one. Include face assignments.
+                    assigned = self.slots[owners == slot]
+                    ordered, positions, lookup = np.unique(assigned, return_index=True, return_inverse=True)
+                    order = positions.argsort()
+                    checksum.update(order.argsort()[lookup].astype("<u4").tobytes())
+                    for index in ordered[order]:
+                        surface = self.surfaces[index]
+                        checksum.update(bytes([surface.role, int(surface.atlas is not None)]))
+                        if surface.atlas:
+                            atlas = surface.atlas
+                            if atlas not in images:
+                                image = hashlib.sha256(msh4.IMAGE.pack(atlas.width, atlas.height,
+                                                                       bool(atlas.mask), atlas.address))
+                                image.update(atlas.albedo)
+                                image.update(atlas.mask)
+                                images[atlas] = image.digest()
+                            checksum.update(images[atlas])
                 result[str(slot)] = checksum.hexdigest()
         return result
 
@@ -150,6 +234,14 @@ class Mesh:
             raise ValueError("Um índice aponta para um vértice inexistente.")
         if not np.isfinite(self.vertices["p"]).all():
             raise ValueError("Coordenadas não finitas. Verifique escala e modificadores.")
+        if self.texcoords is not None and (self.texcoords.shape != (len(self.vertices), 2)
+                                          or not np.isfinite(self.texcoords).all() or self.slots is None):
+            raise ValueError("Mapa UV inválido ou não finito.")
+        if self.texcoords is not None:
+            validate_mapped_vertices(self.vertices)
+        if self.slots is not None and (self.slots.shape != (len(self.faces),) or self.slots.min() < 0
+                                       or self.slots.max() >= len(self.surfaces)):
+            raise ValueError("Material ausente ou inválido em uma face.")
         if model is None:
             return
         raw = self.vertices["joint"].astype(np.uint32)
@@ -169,22 +261,49 @@ class Mesh:
     @staticmethod
     def join(parts):
         chunks, triangles, count = [], [], 0
+        parts = [part for part in parts if len(part.faces)]
+        textured = any(part.texcoords is not None for part in parts)
+        mapped = any(part.slots is not None for part in parts)
+        surfaces, ids, uv = {}, [], []
         for mesh in parts:
-            if len(mesh.faces):
-                chunks.append(mesh.vertices)
-                triangles.append(mesh.faces + count)
-                count += len(mesh.vertices)
+            chunks.append(mesh.vertices)
+            triangles.append(mesh.faces + count)
+            count += len(mesh.vertices)
+            if textured:
+                uv.append(mesh.texcoords if mesh.texcoords is not None else np.zeros((len(mesh.vertices), 2), "<f4"))
+            if mapped:
+                lookup = np.asarray([surfaces.setdefault(x, len(surfaces))
+                                     for x in mesh.surfaces or (msh4.Surface(),)], "<u4")
+                ids.append(lookup[mesh.slots] if mesh.slots is not None else np.full(len(mesh.faces), lookup[0]))
         if not chunks:
             raise ValueError("O modelo ficou sem faces.")
-        return Mesh(np.concatenate(chunks), np.concatenate(triangles).astype("<u4"))
+        return Mesh(np.concatenate(chunks), np.concatenate(triangles).astype("<u4"),
+                    np.concatenate(uv) if uv else None, tuple(surfaces), np.concatenate(ids) if ids else None)
+
+
+def validate_mapped_vertices(vertices):
+    """Check the fields shared with the renderer before uploading or persisting UVs."""
+    if vertices.dtype != CT_VERTEX:
+        raise ValueError("Este formato de vértice não aceita atlas MSH4.")
+    if (vertices["color"][:, 3] > 31).any():
+        raise ValueError("O material m3d_ink deve estar entre 0 e 31.")
+    if not all(np.isfinite(vertices[field]).all() for field in ("p", "normal", "uv")):
+        raise ValueError("Coordenada, normal ou peso não finito na malha MSH4.")
+    if not vertices["normal"].any(axis=1).all():
+        raise ValueError("Normal nula na malha MSH4.")
+    joints = vertices["joint"]
+    weights = vertices["uv"][joints > 255, 2]
+    if (joints >= CT_JOINTS * 256).any() or ((weights < 0) | (weights > 1)).any():
+        raise ValueError("Índice ou peso de junta inválido na malha MSH4.")
 
 
 class Bundle:
     """A shape owns its triangles. Static instance bytes and shape indices remain unchanged."""
-    def __init__(self, path):
+    def __init__(self, path, rig=None):
         self.path = Path(path)
         self.shapes = {}
         self.replacements = {}
+        self.texcoords, self.surfaces, self.slots = None, (), None
         with self.path.open("rb") as stream:
             if self.path.suffix == ".mq3":
                 tag, count, placed, nv, ni = HEADER.unpack(stream.read(HEADER.size))
@@ -201,18 +320,40 @@ class Bundle:
                 if len(self.instances) != placed * STATIC_SIZE:
                     raise ValueError("Tabela de instâncias incompleta.")
             else:
-                tag, nv, ni = struct.unpack("<4sII", stream.read(12))
-                if tag != b"MSH3":
-                    raise ValueError("Cabeçalho MSH3 inválido.")
+                header = stream.read(msh4.HEADER.size)
+                if len(header) != msh4.HEADER.size:
+                    raise ValueError("Cabeçalho de malha incompleto.")
+                tag, nv, ni = msh4.HEADER.unpack(header)
+                if tag not in (b"MSH3", b"MSH4"):
+                    raise ValueError("Cabeçalho de malha desconhecido.")
                 dtype = CT_VERTEX
                 self.shapes[""] = b"", 0, ni
             limits(nv, ni, dtype == CT_VERTEX)
-            if stream.tell() + nv * dtype.itemsize + 4 * ni != self.path.stat().st_size:
+            size = self.path.stat().st_size
+            base = stream.tell() + nv * dtype.itemsize + 4 * ni
+            valid_size = base < size <= msh4.MAX_BYTES if tag == b"MSH4" else size == base
+            if not valid_size:
                 raise ValueError(f"Tamanho inválido em {self.path.name}.")
             self.vertices = np.fromfile(stream, dtype, nv)
             self.indices = np.fromfile(stream, "<u4", ni)
+            if tag == b"MSH4":
+                validate_mapped_vertices(self.vertices)
+                uv, runs, atlases = msh4.decode(stream.read(), nv, ni)
+                self.texcoords = np.frombuffer(uv, "<f4").reshape(-1, 2).copy()
+                materials = {}
+                self.slots = np.empty(ni//3, "<u4")
+                start = 0
+                for length, role, image in runs:
+                    surface = msh4.Surface(role, atlases[image-1] if image else None)
+                    end = start + length//3
+                    self.slots[start:end] = materials.setdefault(surface, len(materials))
+                    start = end
+                self.surfaces = tuple(materials)
         if self.indices.max() >= nv:
             raise ValueError("Índices fora da malha original.")
+        if tag == b"MSH3" and rig:
+            self.surfaces = tuple(msh4.Surface(i) for i in range(4))
+            self.slots = rig.roles(self.path.name)[self.vertices["joint"][self.indices[::3]] & 255]
 
     def shape(self, name):
         if name in self.replacements:
@@ -221,7 +362,9 @@ class Bundle:
             raise ValueError(f"Malha '{name}' ausente em {self.path.name}.")
         _, start, count = self.shapes[name]
         ids, local = np.unique(self.indices[start:start+count], return_inverse=True)
-        return Mesh(self.vertices[ids], local.astype("<u4").reshape(-1, 3))
+        return Mesh(self.vertices[ids], local.astype("<u4").reshape(-1, 3),
+                    self.texcoords[ids] if self.texcoords is not None else None,
+                    self.surfaces, self.slots if not name else None)
 
     def extract(self, model):
         full = self.shape(model.shape)
@@ -252,12 +395,12 @@ class Bundle:
         mesh = Mesh.join(parts)
         mesh.validate()
         nv, ni = len(mesh.vertices), mesh.faces.size
+        if self.path.suffix == ".mesh":
+            mesh.save_mesh(dest or self.path)
+            return
         with Path(dest or self.path).open("wb") as stream:
-            if self.path.suffix == ".mq3":
-                stream.write(HEADER.pack(b"MQSTAGE3", len(parts), len(self.instances)//STATIC_SIZE, nv, ni))
-                stream.write(table)
-                stream.write(self.instances)
-            else:
-                stream.write(struct.pack("<4sII", b"MSH3", nv, ni))
+            stream.write(HEADER.pack(b"MQSTAGE3", len(parts), len(self.instances)//STATIC_SIZE, nv, ni))
+            stream.write(table)
+            stream.write(self.instances)
             mesh.vertices.tofile(stream)
             mesh.faces.astype("<u4", copy=False).tofile(stream)

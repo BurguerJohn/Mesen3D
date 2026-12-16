@@ -91,6 +91,10 @@ class ProductionDialog(tk.Toplevel):
         heading(body, "MODELOS   /   BUSCAR ATOR OU OBJETO")
         models = studio.controller.models()
         self.picker = ModelPicker(body, models)
+        if models and studio.project.settings.get("preview"):
+            self.preview = button(body, "Prévia no shader do jogo · D3D11", lambda: self.launch("preview-actor"),
+                                  primary=True)
+            self.preview.pack(fill="x", pady=(0, 7))
         spin, load = self.actions("Ficha e giro 360°", "turnaround", "Importar GLB ou FBX…", "import")
         if not models:
             spin.configure(state="disabled")
@@ -187,7 +191,7 @@ class ProductionDialog(tk.Toplevel):
             studio.status.set(f"Concluído · {path.name} · {path.parent.name}")
             if key == "probe":
                 studio.load_history()
-            os.startfile(path if path.suffix == ".html" else path.parent)
+            os.startfile(path if path.suffix in (".html", ".png") else path.parent)
 
         self.destroy()
         studio.start(job, ready)

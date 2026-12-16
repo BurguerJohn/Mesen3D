@@ -41,7 +41,7 @@ def boxes(house):
     model = PARTS["Crono-house" if house else "Crono"]
     with (ASSETS / model["asset"]).open("rb") as stream:
         tag, count, indices = struct.unpack("<4sII", stream.read(12))
-        if tag != b"MSH3" or not 0 < count <= 4_000_000:
+        if tag not in (b"MSH3", b"MSH4") or not 0 < count <= 4_000_000:
             raise ValueError("Malha do protagonista incompatível.")
         layout = np.dtype([("point", "<f4", 3), ("extra", "V28"), ("joint", "<u4")])
         vertices = np.fromfile(stream, layout, count)

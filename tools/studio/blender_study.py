@@ -11,6 +11,7 @@ import numpy as np
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from sdk.blender.binding import bind, register, set_sources, fingerprint, rest_pose  # noqa: E402
 from sdk.blender.formats import Rig, Bundle  # noqa: E402
+from sdk.blender.paint import study_material  # noqa: E402
 
 
 class Workspace:
@@ -21,6 +22,7 @@ class Workspace:
     def __init__(self, rig, number, reference=None):
         self.rig = rig
         self.records = {}
+        self.images = {}
         self.scene = bpy.context.scene
         self.scene.name = f"Mesen3D · {number}"
         self.scene["frame"] = number
@@ -118,7 +120,7 @@ class Workspace:
             model = None
             label = group
             if binding:
-                asset, raw, matrices = binding
+                asset, raw, matrices = binding[:3]
                 model = next((m for m in self.rig.models.values() if m.asset == asset
                               and (not m.shape or m.shape == name) and slot in m.joints.values()), None)
                 if model:
@@ -127,9 +129,29 @@ class Workspace:
                     key = registered[model.name]
                     label = f"{group} · {model.name} [{key}]"
             obj = self.geometry(label, f"{name} · {slot:02}", points, local, colors[vertices], slot)
+            if binding and len(binding) > 3:
+                uv, surfaces, slots = binding[3:]
+                self.apply_maps(obj.data, uv[vertices][local.ravel()], surfaces, slots[portion])
             if model:
                 bind(obj, model, self.records[key], key, slot, raw[vertices])
                 self.scene["m3d_pieces"] += 1
+
+    def apply_maps(self, mesh, coordinates, surfaces, slots):
+        indices = np.zeros(len(slots), np.int32)
+        for slot in np.unique(slots):
+            atlas = surfaces[slot].atlas
+            if not atlas:
+                continue
+            if atlas not in self.images:
+                self.images[atlas] = study_material(atlas)
+            indices[slots == slot] = len(mesh.materials)
+            mesh.materials.append(self.images[atlas])
+        if len(mesh.materials) > 1:
+            layer = mesh.uv_layers.new(name="UVMap")
+            layer.data.foreach_set("uv", np.ascontiguousarray(coordinates, np.float32).ravel())
+            mesh.polygons.foreach_set("material_index", indices)
+            self.scene.display.shading.color_type = "TEXTURE"
+            mesh.update()
 
     def imported(self, assets, actor, path):
         from sdk.blender.sources import import_mesh
@@ -153,14 +175,17 @@ class Workspace:
         joints = vertices["joint"] & 255
         posed = matrices[joints]
         visible = np.abs(np.linalg.det(posed[:, :, :3])) > 1.e-9
-        faces = raw.faces[visible[raw.faces].all(axis=1)]
+        keep = visible[raw.faces].all(axis=1)
+        faces = raw.faces[keep]
         if not len(faces):
             raise ValueError(f"{model.name} não tem geometria visível em repouso.")
         xyz = np.einsum("nij,nj->ni", posed[:, :, :3], vertices["p"]) + posed[:, :, 3]
         colors = vertices["color"].astype(np.float32)/255.
         colors[:, 3] = 1
-        self.pieces("Repouso", model.shape or model.asset[:-5], xyz, faces, colors, joints,
-                    (model.asset, vertices, matrices))
+        binding = (model.asset, vertices, matrices)
+        if raw.texcoords is not None:
+            binding += (raw.texcoords, raw.surfaces, raw.slots[keep])
+        self.pieces("Repouso", model.shape or model.asset[:-5], xyz, faces, colors, joints, binding)
         low, high = xyz[visible].min(axis=0), xyz[visible].max(axis=0)
         self.camera((low+high)*.5, (0, -1, .08), max(high-low)*1.45)
 
@@ -192,6 +217,8 @@ class Workspace:
                     space = area.spaces.active
                     space.overlay.show_overlays = False
                     self.shading(space.shading)
+                    if self.images:
+                        space.shading.color_type = "TEXTURE"
                     space.region_3d.view_perspective = "CAMERA"
                     space.region_3d.view_camera_zoom = 8
         bpy.context.view_layer.update()

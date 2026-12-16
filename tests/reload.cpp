@@ -1,9 +1,61 @@
 #include <m3d/reload.h>
+#include <m3d/d3d11.h>
+#include <m3d/msh4.h>
 #include <cassert>
 #include <thread>
 #include <iostream>
 
 using namespace std::chrono_literals;
+namespace {
+struct TextureRevision {
+    m3d::d3d11::ShaderView albedo, mask;
+    uint8_t red;
+    explicit TextureRevision(m3d::d3d11::Device& device) {
+        auto file = m3d::readFile("assets/uv.mesh");
+        m3d::msh4::Extension ext(file.data(), file.size(), 3, 3);
+        const auto& atlas = ext.textures.at(0);
+        albedo = device.rgba8(atlas.width, atlas.height, atlas.albedo, true);
+        mask = device.rgba8(atlas.width, atlas.height, atlas.mask, false);
+        red = atlas.albedo[0];
+    }
+};
+
+void textureReload() {
+    // A single extension with three UVs, one hero run, one RGBA pixel
+    // and its non-color material mask. Only the texture bytes change.
+    auto publish = [](uint8_t red, bool broken = false, bool truncate = false) {
+        uint32_t words[] = {0x34305655, 1, 1, 0, 0, 0, 0, 0, 0, 0, 3, 3, 1, 1, 1, 1, 0,
+                            0xff112200u | red, 0xffcc880au};
+        auto data = reinterpret_cast<uint8_t*>(words);
+        words[3] = m3d::msh4::checksum(data + 16, sizeof(words) - 16);
+        if (broken)
+            data[sizeof(words) - 1] ^= 1;
+        std::ofstream("assets/uv.mesh", std::ios::binary)
+            .write(reinterpret_cast<const char*>(data), sizeof(words) - (truncate ? 3 : 0));
+    };
+    m3d::d3d11::Device device(0, true);
+    publish(12);
+    m3d::Reloadable<TextureRevision> texture(device);
+    assert(texture.get().red == 12);
+    auto reload = [&] {
+        std::this_thread::sleep_for(540ms);
+        return texture.refresh([&] { return std::make_unique<TextureRevision>(device); });
+    };
+    publish(77);
+    assert(reload() && texture.get().red == 77);
+    auto previous = texture.get().albedo;
+    auto control = texture.get().mask;
+    publish(81, true);
+    assert(!reload() && texture.get().albedo.Get() == previous.Get());
+    publish(92, false, true);
+    assert(!reload() && texture.get().mask.Get() == control.Get());
+    publish(123);
+    assert(reload() && texture.get().red == 123);
+    assert(texture.get().albedo.Get() != previous.Get());
+    std::cout << "MSH4 texture reload OK\n";
+}
+} // namespace
+
 struct Resource {
     std::string geometry;
     Resource() {
@@ -50,5 +102,6 @@ int main() {
     assert(refresh());
     assert(dev.get().geometry == "repaired");
     assert(std::filesystem::file_size("reload.log") > 0);
+    textureReload();
     std::cout << "M3D reload OK\n";
 }

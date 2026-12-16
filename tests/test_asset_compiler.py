@@ -140,6 +140,7 @@ class ExternalCompiler(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temp:
             text = run([ROOT / "tests/reload.cmd"], temp)
             self.assertIn("M3D reload OK", text)
+            self.assertIn("MSH4 texture reload OK", text)
             from tools.studio.telemetry import TelemetryReport
             report = TelemetryReport.read(Path(temp) / "reload.jsonl")
             self.assertEqual([row["phase"] for row in report.activities], ["start", "end"] * 4)

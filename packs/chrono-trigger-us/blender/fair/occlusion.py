@@ -13,7 +13,7 @@ N_RAYS=80
 def geometry(path):
     with path.open('rb') as f:
         magic,n,m=struct.unpack('<4sII',f.read(12))
-        assert magic==b'MSH3' and n and m%3==0
+        assert magic in (b'MSH3', b'MSH4') and n and m%3==0
         v=np.fromfile(f,dtype=VERTEX,count=n)
         faces=np.fromfile(f,dtype='<u4',count=m).reshape(-1,3)
     # Moving visitors, water, individual grass blades and balloons are

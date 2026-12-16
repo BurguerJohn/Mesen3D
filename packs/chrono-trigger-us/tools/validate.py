@@ -6,7 +6,7 @@ from pathlib import Path
 import struct
 import sys
 
-VERTEX = struct.Struct("<9f4xI")
+VERTEX = struct.Struct("<9f3xBI")
 JOINT_COUNT = 256
 
 
@@ -17,8 +17,10 @@ def validate_mesh(path):
             raise ValueError(f"Cabeçalho de malha incompleto em {path.name}.")
         tag, vertices, indices = struct.unpack("<4sII", header)
         size = 12 + vertices * VERTEX.size + indices * 4
-        if (tag != b"MSH3" or indices % 3 or not 0 < vertices <= 4_000_000
-                or not 0 < indices <= 20_000_000 or size > 300_000_000 or path.stat().st_size != size):
+        actual = path.stat().st_size
+        if (tag not in (b"MSH3", b"MSH4") or indices % 3 or not 0 < vertices <= 4_000_000
+                or not 0 < indices <= 20_000_000 or not size <= actual <= 300_000_000
+                or (tag == b"MSH3" and actual != size)):
             raise ValueError(f"Malha inválida em {path.name}.")
         for offset in range(0, vertices, 16384):
             length = min(16384, vertices - offset) * VERTEX.size
@@ -30,9 +32,13 @@ def validate_mesh(path):
                     raise ValueError(f"Coordenada não finita em {path.name}.")
                 if not any(vertex[3:6]):
                     raise ValueError(f"Normal nula em {path.name}.")
-                joints = vertex[9]
+                material, joints = vertex[9:]
                 if (joints & 255) >= JOINT_COUNT or (joints >> 8) >= JOINT_COUNT:
                     raise ValueError(f"Índice de junta inválido em {path.name}.")
+                if tag == b"MSH4" and material > 31:
+                    raise ValueError(f"Material fora de 0 a 31 em {path.name}.")
+                if tag == b"MSH4" and joints > 255 and not 0 <= vertex[8] <= 1:
+                    raise ValueError(f"Peso de junta inválido em {path.name}.")
         for offset in range(0, indices, 65536):
             data = array("I")
             data.fromfile(stream, min(65536, indices - offset))
@@ -40,6 +46,13 @@ def validate_mesh(path):
                 data.byteswap()
             if max(data) >= vertices:
                 raise ValueError(f"Índice de vértice inválido em {path.name}.")
+        if tag == b"MSH4":
+            sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
+            from sdk.msh4 import decode
+            try:
+                decode(stream.read(), vertices, indices)
+            except ValueError as error:
+                raise ValueError(f"{path.name} · {error}") from error
 
 
 def validate_shader(path):
@@ -104,4 +117,8 @@ def validate_scene(root, edited=False):
 
 
 if __name__ == "__main__":
-    validate_scene(Path(__file__).resolve().parents[1])
+    import argparse
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--root", type=Path, default=Path(__file__).resolve().parents[1],
+                        help="Raiz do pack ou de um candidato isolado.")
+    validate_scene(parser.parse_args().root)

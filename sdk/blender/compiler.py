@@ -5,7 +5,7 @@ import numpy as np
 
 from .binding import read_values, rest_pose, sources, unchanged
 from .formats import Bundle, Mesh, limits
-from .paint import loop_colors
+from .paint import loop_colors, surface_colors
 
 
 def field(mesh, name, default, width=1):
@@ -112,6 +112,11 @@ class MeshCompiler:
         self.model = model
         self.scale = float(record["scale"]) if record else .05
         self.pose = rest_pose(model)
+        self.atlases = {}
+        if not record and model.hidden:
+            # Hidden is a display hint for the neutral preview. A complete
+            # source also authors expression and accessory meshes at rest.
+            self.pose[list(model.hidden)] = np.eye(4, dtype=np.float32)[:3]
         if record:
             for number, values in record["pose"].items():
                 self.pose[model.joint(number)] = np.asarray(values, np.float32).reshape(3, 4)
@@ -160,7 +165,12 @@ class MeshCompiler:
             faces = faces[:, [0, 2, 1]]
         output = np.zeros(len(vertices), model.dtype)
         output["p"] = points[vertices]
-        output["color"][:, :3] = loop_colors(obj, mesh, vertices)
+        texcoords, surfaces, slots = None, (), None
+        if model.shape:
+            output["color"][:, :3] = loop_colors(obj, mesh, vertices)
+        else:
+            colors, texcoords, surfaces, slots = surface_colors(obj, mesh, vertices, model.role, self.atlases)
+            output["color"][:, :3] = colors
         output["joint"] = (primary | (secondary << 8))[vertices]
 
         def byte(name, default):
@@ -183,21 +193,26 @@ class MeshCompiler:
         # Deduplicate only byte-identical corners that belong to the same
         # Blender vertex. Independent surfaces may happen to coincide.
         keys = np.column_stack((vertices.view(np.uint32), output.view("<u4").reshape(len(output), -1)))
+        if texcoords is not None:
+            keys = np.column_stack((keys, texcoords.view("<u4")))
         keys = np.ascontiguousarray(keys).view((np.void, keys.shape[1]*4)).ravel()
         _, first, mapping = np.unique(keys, return_index=True, return_inverse=True)
-        result = Mesh(output[first], mapping.ravel()[faces].astype("<u4"))
+        result = Mesh(output[first], mapping.ravel()[faces].astype("<u4"),
+                      texcoords[first] if texcoords is not None else None, surfaces,
+                      slots[faces[:, 0]] if slots is not None else None)
         result.validate(model)
         return result
 
 
 class Compiler:
-    def __init__(self, rig, assets):
+    def __init__(self, rig, assets, selected=None):
         self.rig, self.assets = rig, assets
+        self.selected = selected
         self.bundles = {}
 
     def bundle(self, model):
         if model.asset not in self.bundles:
-            self.bundles[model.asset] = Bundle(self.assets / model.asset)
+            self.bundles[model.asset] = Bundle(self.assets / model.asset, self.rig)
         return self.bundles[model.asset]
 
     def save(self):
@@ -286,7 +301,20 @@ class Compiler:
                     changed.update(int(slot) for slot in np.unique(part.owners))
                 for slot in sorted(changed - included):
                     parts.extend(converter.compile(obj, graph) for obj in slots[slot])
-            self.bundle(model).replace(model, parts, changed if key else None)
+            for destination in self.rig.targets(model):
+                if self.selected is not None and destination.asset not in self.selected:
+                    continue
+                if destination == model:
+                    self.bundle(model).replace(model, parts, changed if key else None)
+                    continue
+                # Shared source, smaller rig (for example, a household cast).
+                # Filter on ownership before merging to avoid reusing a slot
+                # that belongs to another actor in the destination mesh.
+                keep = set(destination.joints.values())
+                edits_here = keep & changed if key else keep
+                if edits_here:
+                    subset = [part.select(np.isin(part.owners, list(keep))) for part in parts]
+                    self.bundle(destination).replace(destination, [p for p in subset if len(p.faces)], edits_here)
             edits[model.name] = dict(vertices=sum(len(p.vertices) for p in parts), key=key,
                                      changed=sorted(changed), objects=objects, model=model)
         if not edits:

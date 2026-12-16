@@ -2,6 +2,7 @@
 #include <cstring>
 #include <m3d/joints.h>
 #include "rooms.h"
+#include "instance_flags.h"
 using m3d::Row;
 using V = m3d::math::Vec3;
 using Mat = m3d::math::LocalTransform;
@@ -44,6 +45,7 @@ static_assert(sizeof(WorldUniforms) == 352);
 struct Instance {
     const char* mesh;
     m3d::JointRange joints;
+    uint32_t flags = 0;
 };
 struct Constants : WorldUniforms {
     // One byte per local index in MSH3. The stream as a whole is dynamic.
@@ -67,11 +69,11 @@ struct Constants : WorldUniforms {
             } else
                 fill_n(study, 64, m3d::JointMatrix{});
         }
-        current = instance(room.mesh);
+        current = instance(room.mesh, CT_STAGE);
     }
-    m3d::JointRange instance(const char* name) {
+    m3d::JointRange instance(const char* name, uint32_t flags = 0) {
         auto range = joints.append(meshJoints, m3d::JointMatrix(descriptor->outdoor() ? hide() : Mat{}));
-        instances.push_back({name, range});
+        instances.push_back({name, range, flags});
         return range;
     }
     void put(unsigned index, const Mat& matrix) {

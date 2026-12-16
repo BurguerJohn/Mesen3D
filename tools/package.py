@@ -11,6 +11,8 @@ import zipfile
 
 ROOT = Path(__file__).resolve().parents[1]
 WORK = ROOT / "work"
+sys.path.insert(0, str(ROOT))
+from sdk.msh4 import check_package
 
 
 def compile_apps():
@@ -92,6 +94,9 @@ def write_archive(target, files):
                     archive.getinfo(name[:-9] + "assets/" + asset)
                 if manifest.get("victory"):
                     archive.getinfo(name[:-9] + "videos/" + manifest["victory"])
+            if name.endswith(".mesh"):
+                with archive.open(name) as mesh:
+                    check_package(mesh)
         if archive.testzip() or "player/hostfxr.dll" not in archive.namelist():
             raise ValueError("Incomplete Windows package")
 

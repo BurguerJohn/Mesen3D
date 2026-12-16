@@ -37,9 +37,9 @@ struct SceneAssembler {
         day = c.day = 1;
         c.age = show.n / 60.f;
         const auto stage = c.current;
-        const auto leader = c.instance("crono");
+        const auto leader = c.instance("crono", CT_HERO | CT_LIVING);
         if (room.arena()) {
-            c.current = c.instance("gato");
+            c.current = c.instance("gato", CT_LIVING);
             show.gato(c);
         } else
             c.contact(1, hide().p, 57);

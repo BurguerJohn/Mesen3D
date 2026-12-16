@@ -82,8 +82,10 @@ def save_actor(scene, name, edit, path, bundle):
             if not material or not material.node_tree:
                 continue
             for node in material.node_tree.nodes:
-                if node.type == "TEX_IMAGE" and node.image and not node.image.packed_file:
-                    node.image.pack()
+                if node.type == "TEX_IMAGE" and node.image:
+                    clean.display.shading.color_type = "TEXTURE"
+                    if node.image.is_dirty or not node.image.packed_file:
+                        node.image.pack()
     # Run only in a disposable background process. Saving the whole isolated
     # scene avoids partial-write crashes in Blender's view-layer copy.
     if not bpy.app.background or path.exists():
@@ -102,7 +104,7 @@ def save_actor(scene, name, edit, path, bundle):
         for area in screen.areas:
             if area.type == "VIEW_3D":
                 space = area.spaces.active
-                space.shading.color_type = "VERTEX"
+                space.shading.color_type = clean.display.shading.color_type
                 space.region_3d.view_perspective = "ORTHO"
                 meshes = [obj for obj in clean.objects if obj.type == "MESH"]
                 points = np.array([obj.matrix_world @ Vector(p) for obj in meshes for p in obj.bound_box])
@@ -140,7 +142,7 @@ def apply_overrides(pack, assets=None, output=None):
     pack = Path(pack)
     if not (pack / "blender/models_src").is_dir():
         return {}
-    compiler = Compiler(Rig(pack), Path(output) if output else pack / "assets")
+    compiler = Compiler(Rig(pack), Path(output) if output else pack / "assets", assets)
     counts = {}
     for model, path in compiler.rig.sources(assets):
         with load_source(path, model, compiler.bundle(model)) as (scene, graph):

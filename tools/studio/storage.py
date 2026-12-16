@@ -10,7 +10,7 @@ from launcher.catalog import PACK_ID, Pack
 from .project import read_json
 
 PACK_CATEGORIES = ("legacy", "takes", "studio/captures", "studio/builds", "studio/audits",
-                   "studio/poses", "studio/probes", "studio/videos", "studio/turnarounds")
+                   "studio/poses", "studio/probes", "studio/videos", "studio/turnarounds", "studio/previews")
 CATEGORIES = (*PACK_CATEGORIES, "studio/phases")
 
 

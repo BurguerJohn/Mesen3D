@@ -14,10 +14,12 @@ set "RUNTIME="
 if exist "player\hostfxr.dll" set "RUNTIME=-p:SelfContained=true"
 if exist "engine\bin\win-x64\Release\hostfxr.dll" set "RUNTIME=-p:SelfContained=true"
 dotnet build engine\UI\UI.csproj -c Release -p:SolutionDir="%CD%\engine/" -nologo %RUNTIME% %* || exit /b 1
-if not exist player mkdir player
 set "OUT=engine\bin\win-x64\Release"
-for %%F in ("%OUT%\*.dll" "%OUT%\Mesen.exe" "%OUT%\Mesen.deps.json" "%OUT%\Mesen.runtimeconfig.json" "%OUT%\DiligentCore-License.txt") do (
-  copy /Y "%%~fF" player\ >nul || exit /b 1
+if not defined M3D_BUILD_TEST (
+  if not exist player mkdir player
+  for %%F in ("%OUT%\*.dll" "%OUT%\Mesen.exe" "%OUT%\Mesen.deps.json" "%OUT%\Mesen.runtimeconfig.json" "%OUT%\DiligentCore-License.txt") do (
+    copy /Y "%%~fF" player\ >nul || exit /b 1
+  )
 )
 for /d %%P in (packs\*) do if exist "%%P\tools\build.cmd" (
   if defined M3D_BUILD_TEST (
@@ -27,4 +29,4 @@ for /d %%P in (packs\*) do if exist "%%P\tools\build.cmd" (
   )
   cd /d "%~dp0.."
 )
-echo Build complete. Run play.cmd to start.
+if defined M3D_BUILD_TEST (echo Test build complete. Player unchanged.) else (echo Build complete. Run play.cmd to start.)

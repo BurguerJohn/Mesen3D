@@ -103,6 +103,13 @@ def parser():
     video.add_argument("--inputs", default="")
     video.add_argument("--camera", type=int, default=0, choices=range(10))
     video.add_argument("--trial", nargs="?", const=True, default=False, metavar="ID")
+    preview = sub.add_parser("preview-actor", parents=[games], help="Revisar o modelo com os shaders D3D11 do pack")
+    preview.add_argument("--actor", required=True, help="Modelo em blender/rig.json")
+    versions = preview.add_mutually_exclusive_group()
+    versions.add_argument("--trial", nargs="?", const=True, default=True, metavar="ID",
+                          help="Candidato do Estúdio, por padrão o mais recente")
+    versions.add_argument("--installed", action="store_false", dest="trial")
+    preview.add_argument("--capture", type=Path, help="Captura opcional para extrair o sprite do SNES")
     spin = sub.add_parser("turnaround", parents=[games], help="Exportar ficha e MP4 de um personagem em 360°")
     spin.add_argument("--actor", required=True, help="Modelo em blender/rig.json")
     spin.add_argument("--frames", type=int, default=180)
@@ -264,6 +271,11 @@ def execute(root, args):
         else:
             options = LaunchOptions(scene=args.scene, state=args.state, camera=args.camera)
             print(exporter.record(options, args.frames, args.inputs, trial=args.trial, ab=args.ab))
+        return 0
+    if args.command == "preview-actor":
+        from .preview import ActorPreview
+        project = Project(root, Library(root).select(args.rom, pack_id=args.pack))
+        print(ActorPreview(project).render(args.actor, trial=args.trial, capture=args.capture))
         return 0
     if args.command == "turnaround":
         from .turnaround import Turnaround

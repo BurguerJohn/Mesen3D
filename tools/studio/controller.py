@@ -170,9 +170,13 @@ class StudioController:
                 rec = job(progress)
                 return TelemetryReport.read(rec.folder).text(), rec.folder
             return summarize
-        if task in ("turnaround", "import"):
+        if task in ("turnaround", "preview-actor", "import"):
             if actor not in self.models():
                 raise ValueError("Selecione um ator ou objeto do pack.")
+            if task == "preview-actor":
+                from .preview import ActorPreview
+                source = recording.folder if scope == "capture" and recording else None
+                return lambda progress: ActorPreview(project, progress).render(actor, trial=trial, capture=source)
             if task == "turnaround":
                 from .turnaround import Turnaround
                 return lambda progress: Turnaround(project, progress).render(actor, trial=trial)

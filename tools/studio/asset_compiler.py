@@ -7,6 +7,14 @@ from .project import Builder, HERE, blender_executable, read_json, run, timestam
 from .release import confined
 
 
+def uses_atlas(folder):
+    for path in (folder / "assets").glob("*.mesh"):
+        with path.open("rb") as stream:
+            if stream.read(4) == b"MSH4":
+                return True
+    return False
+
+
 class AssetCompiler:
     def __init__(self, project, progress=print):
         self.project, self.progress = project, progress
@@ -50,7 +58,13 @@ class AssetCompiler:
                 study.solve(Path(folder), number, source)
                 log += run([*command, str(row["room"])], folder, timeout=900)
             if not save:
-                return Builder(self.project, self.progress).accept(stage, "study", log)
+                builder = Builder(self.project, self.progress)
+                # A first textured edit can be based on a pre-MSH4 installation.
+                # Keep unrelated meshes from that exact version, including other edits.
+                if uses_atlas(stage) and not uses_atlas(source.assets):
+                    self.progress("Primeiro atlas UV · atualizando o renderizador de teste…")
+                    log += builder.compile_edited_assets(stage)
+                return builder.accept(stage, "study", log)
             edits = read_json(stage / "edits.json")
             if len(edits) != 1 or not (stage / "model.blend").is_file():
                 raise ValueError("Exporte um novo estudo com apenas um modelo selecionado.")

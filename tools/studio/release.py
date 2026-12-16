@@ -164,7 +164,8 @@ class Installer:
             validator = self.pack.root / "tools/validate.py"
             (stage / "tools").mkdir()
             shutil.copyfile(validator, stage / "tools/validate.py")
-            run([sys.executable, "tools/validate.py"], stage)
+            run([sys.executable, "tools/validate.py"], stage,
+                env=dict(os.environ, PYTHONPATH=str(self.project.root)))
             for key, expected in checksums.items():
                 if digest(stage / key) != expected:
                     raise ValueError(f"Arquivo alterado durante a validação: {key}")

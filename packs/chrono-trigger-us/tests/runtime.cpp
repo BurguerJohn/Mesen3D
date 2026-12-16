@@ -27,6 +27,14 @@ struct DeviceTest : Device {
         assert(desc.Type == D3D_SIT_STRUCTURED && desc.BindPoint == 6);
         check(info->GetResourceBindingDescByName("Instance", &desc));
         assert(desc.BindPoint == 1 && desc.Type == D3D_SIT_CBUFFER);
+        auto* instance = info->GetConstantBufferByName("Instance");
+        D3D11_SHADER_VARIABLE_DESC flags{};
+        check(instance->GetVariableByName("instanceFlags")->GetDesc(&flags));
+        assert(flags.StartOffset == 4 && flags.Size == 4);
+        assert(RoomRegistry::roles("actors")[3] == 3);
+        assert(RoomRegistry::roles("actors")[17] == 1);
+        assert(RoomRegistry::roles("crono")[17] == 3);
+        assert(RoomRegistry::roles("bedroom")[51] == 0);
         D3D11_SHADER_BUFFER_DESC world{};
         check(info->GetConstantBufferByName("World")->GetDesc(&world));
         assert(world.Size == 352);

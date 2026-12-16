@@ -213,7 +213,7 @@ class Builder:
         self.pack = project.game.pack
         self.progress = progress
 
-    def _mirror(self, root):
+    def _mirror(self, root, *, include_assets=True):
         pack = root / "packs" / self.pack.id
         sdk = self.project.root / "sdk"
         if sdk.is_dir():
@@ -222,6 +222,8 @@ class Builder:
             (root / source).parent.mkdir(parents=True, exist_ok=True)
             shutil.copyfile(self.project.root / source, root / source)
         for name in ("src", "tools", "shaders", "tests", "assets", "blender"):
+            if not include_assets and name == "assets":
+                continue
             source = self.pack.root / name
             if source.is_dir():
                 def ignored(folder, names):
@@ -258,7 +260,10 @@ class Builder:
         missing = [path.name for path in files if path.stem.casefold() not in assets]
         if missing:
             raise ValueError("Fontes sem modelo em blender/rig.json · " + ", ".join(sorted(missing)))
-        return sorted({assets[path.stem.casefold()] for path in files} - set(handled))
+        sources = {path.stem.casefold() for path in files}
+        required = {data["asset"] for name, data in models.items()
+                    if name.casefold() in sources or data.get("source", "").casefold() in sources}
+        return sorted(required - set(handled))
 
     def build(self, target=None, *, model=None):
         if not self.project.game.enhanced:
@@ -284,24 +289,37 @@ class Builder:
                             "--disable-autoexec", "--python-exit-code", "1", "--python",
                             root / "sdk/blender/build_sources.py", "--", pack, "--assets", *pending],
                            pack, timeout=900)
-            shaders = pack / "tools/shaders.cmd"
-            if shaders.is_file() and not self.project.settings.get("build_compiles_shaders"):
-                self.progress("Compilando shaders…")
-                log += run([shaders], pack)
-            self.progress("Compilando renderizador e executando testes…")
-            log += run([pack / "tools/build.cmd", "test"], pack)
-            dll = Player(root).renderer(self.pack)
-            if not dll.exists():
-                dll = root / "work" / self.pack.id / "native/renderer.dll"
             stage = root / "candidate"
             stage.mkdir()
-            (pack / "assets").rename(stage / "assets")
-            # Embedded shaders remain the shipping default. Optional bytecode
-            # from this exact build can be edited in a private dev session.
-            for shader in (root / "work" / self.pack.id / "native").glob("*.cso"):
-                shutil.copyfile(shader, stage / "assets" / shader.name)
-            dll.rename(stage / "renderer.dll")
+            log += self._compile(root, pack, stage)
             return self.accept(stage, "study" if model else target, log)
+
+    def compile_edited_assets(self, stage):
+        """Build the matching DLL and shaders without regenerating the edited meshes."""
+        with self.project.scratch() as tmp:
+            root = Path(tmp)
+            pack = self._mirror(root, include_assets=False)
+            (stage / "assets").rename(pack / "assets")
+            return self._compile(root, pack, stage)
+
+    def _compile(self, root, pack, stage):
+        log = ""
+        shaders = pack / "tools/shaders.cmd"
+        if shaders.is_file() and not self.project.settings.get("build_compiles_shaders"):
+            self.progress("Compilando shaders…")
+            log += run([shaders], pack)
+        self.progress("Compilando renderizador e executando testes…")
+        log += run([pack / "tools/build.cmd", "test"], pack)
+        native = root / "work" / self.pack.id / "native"
+        dll = Player(root).renderer(self.pack)
+        if not dll.exists():
+            dll = native / "renderer.dll"
+        (pack / "assets").rename(stage / "assets")
+        # Optional bytecode must come from the same build as the renderer.
+        for shader in native.glob("*.cso"):
+            shutil.copyfile(shader, stage / "assets" / shader.name)
+        dll.replace(stage / "renderer.dll")
+        return log
 
     def accept(self, stage, target, log):
         """Publish a new private candidate only after all checks succeed."""
@@ -312,7 +330,7 @@ class Builder:
             (stage / "tools").mkdir()
             copy = stage / "tools/validate.py"
             shutil.copyfile(check, copy)
-            log += run([sys.executable, copy], stage)
+            log += run([sys.executable, copy], stage, env=dict(os.environ, PYTHONPATH=str(self.project.root)))
             copy.unlink()
             (stage / "tools").rmdir()
         (stage / "build.log").write_text(log, encoding="utf-8")

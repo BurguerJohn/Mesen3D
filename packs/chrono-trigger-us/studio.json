@@ -1,5 +1,21 @@
 {
   "ab_settle_ms": 400,
+  "preview": {
+    "backend": "d3d11-msh4",
+    "reference": "Crono",
+    "sprites": {
+      "Gato": {"scenes": ["gato", "battle"], "palette": 1, "tiles": [104, 142]},
+      "Gina": {"scenes": ["living-room", "kitchen"], "palette": 1, "tiles": [384, 390]},
+      "Cat": {"scenes": ["living-room", "kitchen"], "palette": 0, "tiles": [392, 398]}
+    },
+    "faces": {
+      "Crono": [0, -4.8, 36.9, 17.8],
+      "Crono-house": [0, -4.8, 36.9, 17.8],
+      "Gina": [0, -4.8, 36.7, 18],
+      "Gato": [0, -8.4, 54, 30],
+      "Cat": [0, -6.4, 10.4, 17]
+    }
+  },
   "build_compiles_shaders": true,
   "scenes": {
     "bedroom": "Quarto",

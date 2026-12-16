@@ -22,6 +22,7 @@
 using namespace std;
 #include <m3d/reload.h>
 #include "runtime.h"
+#include "preview.h"
 
 // Export the exact same kinematic data for Blender without rendering the GPU
 // passes or accessing a live instance of the emulator.

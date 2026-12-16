@@ -59,7 +59,7 @@ class LegacyStudy:
     def pieces(self, group, name, xyz, faces, colors, joints, binding=None):
         if not binding or not len(faces):
             return
-        asset, raw, poses = binding
+        asset, raw, poses = binding[:3]
         owners = joints[faces[:, 0]]
         keys = {}
         for slot in np.unique(owners).tolist():

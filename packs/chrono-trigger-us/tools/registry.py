@@ -6,6 +6,8 @@ import re
 import sys
 
 PACK = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(PACK.parents[1]))
+from sdk.msh4 import ROLES
 EFFECTS = {"outdoor", "wide_window", "festival", "fountain", "spotlight"}
 
 
@@ -92,10 +94,34 @@ def generate(config, assets):
                       f"    return {condition};", "}", ""])
 
 
+def mesh_roles(models):
+    """Compile rig semantics once. No numeric actor ranges in the vertex shader."""
+    assets = {}
+    for name, model in models.items():
+        asset = model["asset"]
+        role = model.get("role", "environment")
+        if role not in ROLES or not re.fullmatch(r"[\w-]+\.mesh", asset):
+            raise ValueError(f"{name} · malha ou função de iluminação inválida.")
+        slots = assets.setdefault(asset[:-5], {})
+        for index in set(model["joints"].values()):
+            if type(index) is not int or not 0 <= index <= 255 or index in slots:
+                raise ValueError(f"{name} · junta repetida ou ausente no rig.")
+            slots[index] = ROLES[role]
+    lines = ["static const uint8_t* roles(std::string_view mesh) {"]
+    for key, (mesh, slots) in enumerate(sorted(assets.items())):
+        data = ", ".join(str(slots.get(i, 0)) for i in range(max(slots)+1))
+        lines.append(f"    static constexpr uint8_t roles{key}[256] = {{{data}}};")
+        lines.append(f'    if (mesh == "{mesh}") return roles{key};')
+    lines.extend(["    static constexpr uint8_t defaults[256]{};", "    return defaults;", "}", ""])
+    return "\n".join(lines)
+
+
 if __name__ == "__main__":
     try:
         studio = json.loads((PACK / "studio.json").read_text(encoding="utf-8"))
         manifest = json.loads((PACK / "pack.json").read_text(encoding="utf-8"))
-        Path(sys.argv[1]).write_text(generate(studio, set(manifest["assets"])), encoding="utf-8")
+        rig = json.loads((PACK / "blender/rig.json").read_text(encoding="utf-8"))
+        tables = generate(studio, set(manifest["assets"])) + mesh_roles(rig["models"])
+        Path(sys.argv[1]).write_text(tables, encoding="utf-8")
     except (ValueError, KeyError, TypeError, OSError, OverflowError) as error:
         sys.exit(f"RoomRegistry • {error}")

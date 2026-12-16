@@ -1,15 +1,15 @@
-"""Pose the renderer's MSH3 geometry for a single Blender study."""
+"""Pose the renderer's MSH3 or MSH4 geometry for a single Blender study."""
 import json
 from pathlib import Path
 from math import cos, radians, sin
 import struct
 
 import numpy as np
+from sdk.blender.formats import Bundle, CT_VERTEX
 
 STUDIO = json.loads((Path(__file__).parents[1] / "studio.json").read_text(encoding="utf-8"))
 ROOMS = {room["id"]: room for room in STUDIO["rooms"]}
-VERTEX = np.dtype([("p", "<3f"), ("normal", "<3f"), ("uv", "<3f"),
-                   ("color", "4u1"), ("joint", "<u4")])
+VERTEX = CT_VERTEX
 
 
 def transform(xyz, matrices, index):
@@ -76,12 +76,9 @@ class FairMotion:
 
 
 def load(workspace, path, matrices, room, group, motion=None):
-    with path.open("rb") as stream:
-        tag, nv, ni = struct.unpack("<4sII", stream.read(12))
-        if tag != b"MSH3" or not nv or not ni or ni % 3 or path.stat().st_size != 12 + 44*nv + 4*ni:
-            raise ValueError(f"Invalid mesh {path}")
-        vertices = np.fromfile(stream, VERTEX, nv)
-        faces = np.fromfile(stream, "<u4", ni).reshape(-1, 3)
+    source = Bundle(path)
+    vertices = source.vertices
+    faces = source.indices.reshape(-1, 3)
     primary = vertices["joint"] & 255
     secondary = vertices["joint"] >> 8
     points = vertices["p"]
@@ -101,16 +98,19 @@ def load(workspace, path, matrices, room, group, motion=None):
         xyz[quilt, 2] += (matrices[51, 0, 3] * 6.92 * np.exp(-np.sum(d*d, axis=1))
                           * (1-t*t*(3-2*t)))
     # The game parks inactive joints at z=-900 with effectively zero scale.
-    faces = faces[np.all(xyz[faces, 2] > -700, axis=1)]
+    visible = np.all(xyz[faces, 2] > -700, axis=1)
+    faces = faces[visible]
     color = vertices["color"].astype(np.float32) / 255
     color[:, 3] = 1
     binding = (path.name, vertices, matrices)
+    if source.texcoords is not None:
+        binding += (source.texcoords, source.surfaces, source.slots[visible])
     workspace.pieces(group, path.stem, xyz, faces, color, primary, binding)
 
 
 def buffers(name, raw):
     tag, nv, ni = struct.unpack_from("<4sII", raw)
-    if name not in ("actors.mesh", "crono.mesh", "gato.mesh") or tag != b"MSH3":
+    if name not in ("actors.mesh", "crono.mesh", "gato.mesh") or tag not in (b"MSH3", b"MSH4"):
         raise ValueError(f"Not a character mesh: {name}")
     return (np.frombuffer(raw, VERTEX, nv, 12),
             np.frombuffer(raw, "<u4", ni, 12 + 44*nv).reshape(-1, 3))

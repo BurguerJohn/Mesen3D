@@ -3,7 +3,7 @@
 #include <m3d/telemetry.h>
 
 inline m3d::Telemetry* telemetry() {
-    static const auto stream = m3d::Telemetry::open("chrono-trigger-us", "MSH3/AO31/POS3/FIR1/skin-v2");
+    static const auto stream = m3d::Telemetry::open("chrono-trigger-us", "MSH3+4/UV04/AO31/POS3/FIR1/skin-v3");
     return stream.get();
 }
 

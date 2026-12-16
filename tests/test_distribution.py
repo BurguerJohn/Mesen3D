@@ -6,6 +6,7 @@ from unittest.mock import patch
 import zipfile
 
 from tools import package
+from sdk import msh4
 
 
 class Distribution(unittest.TestCase):
@@ -48,3 +49,21 @@ class Distribution(unittest.TestCase):
                         "hero.BLEND1", "models_src/hero.mesh", "character.GLB", "scene.fbx"):
             with self.subTest(path=private), self.assertRaisesRegex(ValueError, "Private file"):
                 package.write_archive(self.target, [(source, "player/hostfxr.dll"), (source, private)])
+
+    def test_msh4_runtime_atlas_is_embedded_and_checked_inside_zip(self):
+        import struct
+        manifest = self.folder/"pack.json"
+        manifest.write_text('{"renderer":"plugin","assets":["hero.mesh"]}')
+        texture = msh4.Atlas(1, 1, bytes([89, 120, 70, 255]), bytes([10, 60, 220, 255]))
+        vertex = struct.pack("<9f4BI", 0, 0, 0, 0, 0, 1, 0, 0, 0, 255, 255, 255, 10, 1)
+        mesh = self.folder/"hero.mesh"
+        mesh.write_bytes(msh4.HEADER.pack(b"MSH4", 1, 3) + vertex + bytes(12) +
+                         msh4.encode(bytes(8), [(3, 3, 1)], [texture], 1, 3))
+        entries = [(manifest, "packs/sample/pack.json"), (mesh, "packs/sample/assets/hero.mesh"),
+                   (manifest, "player/hostfxr.dll")]
+        package.write_archive(self.target, entries)
+        with zipfile.ZipFile(self.target) as archive:
+            self.assertEqual(mesh.read_bytes(), archive.read("packs/sample/assets/hero.mesh"))
+        mesh.write_bytes(mesh.read_bytes()[:-1])
+        with self.assertRaisesRegex(ValueError, "MSH4"):
+            package.write_archive(self.target, entries)

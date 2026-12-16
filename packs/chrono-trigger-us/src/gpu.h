@@ -1,17 +1,31 @@
 ﻿#pragma once
 #include <m3d/debug.h>
 #include <m3d/gpu_timer.h>
+#include <m3d/msh4.h>
 #include <m3d/telemetry.h>
 #include <map>
 #include "NormalsPS.h"
 #include "DepthPS.h"
+#include "CutoutPS.h"
 #include "geometry.h"
 #include "brush.h"
 using namespace m3d::d3d11;
+struct InstanceUniforms {
+    uint32_t jointBase, instanceFlags;
+    uint32_t reserved[2]{};
+};
+static_assert(sizeof(InstanceUniforms) == 16);
+struct SurfaceAtlas {
+    ShaderView color, mask;
+    Sampler colorFilter, maskFilter;
+    uint32_t flags = CT_TEXTURED;
+};
 struct Geometry {
-    Buffer vertices, indices;
+    Buffer vertices, indices, uv;
     UINT count = 0;
     vector<unsigned> animated;
+    vector<m3d::msh4::Run> runs;
+    vector<SurfaceAtlas> atlases;
 };
 // Lighting is keyed by room, not by geometry. Two maps can deliberately
 // share a backdrop while using distinct baked sky volumes.
@@ -22,7 +36,7 @@ struct Skylight {
 class Graphics final : private Device {
     ComPtr<ID3D11InputLayout> layout;
     ComPtr<ID3D11VertexShader> mesh, shadow, screen;
-    ComPtr<ID3D11PixelShader> materials, lighting, post, occluded;
+    ComPtr<ID3D11PixelShader> materials, lighting, post, occluded, cutout;
     ComPtr<ID3D11SamplerState> linear, compare;
     ComPtr<ID3D11RasterizerState> raster, wireframe;
     Buffer palette, instance;
@@ -34,23 +48,49 @@ class Graphics final : private Device {
     unique_ptr<GpuTimer> gpuTimer;
     m3d::Performance* counters = nullptr;
     Buffer uniformBuffer;
-    ColorTarget albedo, norm, light, image, veil;
+    ColorTarget albedo, norm, light, image, veil, finish;
     DepthTarget zbuffer, shadowMap;
     StagingReadback readback;
     int outputWidth, outputHeight, supersampling, shadowSize;
 
+    SurfaceAtlas uploadAtlas(const m3d::msh4::Atlas& source) {
+        static constexpr D3D11_TEXTURE_ADDRESS_MODE modes[] = {
+            D3D11_TEXTURE_ADDRESS_CLAMP, D3D11_TEXTURE_ADDRESS_WRAP, D3D11_TEXTURE_ADDRESS_MIRROR};
+        const auto mode = modes[source.address];
+        SurfaceAtlas atlas;
+        atlas.color = rgba8(source.width, source.height, source.albedo, true);
+        atlas.colorFilter = sampler(D3D11_FILTER_ANISOTROPIC, D3D11_COMPARISON_NEVER, mode);
+        if (source.mask) {
+            if (!finish.tex)
+                finish = colorTarget(outputWidth * supersampling, outputHeight * supersampling,
+                                     DXGI_FORMAT_R8G8_UNORM);
+            atlas.mask = rgba8(source.width, source.height, source.mask, false);
+            atlas.maskFilter = sampler(D3D11_FILTER_MIN_MAG_MIP_POINT, D3D11_COMPARISON_NEVER, mode);
+            atlas.flags |= CT_MASKED;
+        }
+        if (source.cutout) {
+            if (!cutout)
+                cutout = pixelShader(CutoutPS, sizeof(CutoutPS));
+            atlas.flags |= CT_CUTOUT;
+        }
+        return atlas;
+    }
     void load(Geometry& geometryData, const string& name) {
         auto bytes = readAsset(name + ".mesh");
-        require(bytes.size() >= 12 && memcmp(bytes.data(), "MSH3", 4) == 0, "Header " + name);
+        require(bytes.size() >= 12, "Header " + name);
+        const bool mapped = memcmp(bytes.data(), "MSH4", 4) == 0;
+        require(mapped || memcmp(bytes.data(), "MSH3", 4) == 0, "Header " + name);
         uint32_t vertexCount, indexCount;
         memcpy(&vertexCount, bytes.data() + 4, 4);
         memcpy(&indexCount, bytes.data() + 8, 4);
-        require(12ull + 44ull * vertexCount + 4ull * indexCount == bytes.size() && indexCount % 3 == 0,
+        const size_t baseSize = 12ull + 44ull * vertexCount + 4ull * indexCount;
+        require((mapped ? baseSize < bytes.size() : baseSize == bytes.size()) &&
+                    vertexCount <= 4000000 && indexCount <= 20000000 && indexCount % 3 == 0,
                 "Size " + name);
         require(vertexCount > 0 && indexCount > 0, "Empty mesh " + name);
         const auto* vertexData = bytes.data() + 12;
         const auto* indexData = vertexData + 44 * vertexCount;
-        if (m3d::Environment::development() || gpuTimer) {
+        if (mapped || m3d::Environment::development() || gpuTimer) {
             bool used[Constants::meshJoints]{};
             for (uint32_t index = 0; index < vertexCount; ++index) {
                 const auto* vertex = vertexData + 44 * index;
@@ -58,6 +98,15 @@ class Graphics final : private Device {
                 std::memcpy(&joints, vertex + 40, sizeof(joints));
                 if (!m3d::finiteFloats(vertex, 9) || (joints >> 8) >= Constants::meshJoints)
                     throw std::runtime_error("Coordenada ou junta inválida em " + name);
+                if (mapped) {
+                    float normal[3], blend;
+                    std::memcpy(normal, vertex + 12, sizeof(normal));
+                    std::memcpy(&blend, vertex + 32, sizeof(blend));
+                    if (normal[0] == 0 && normal[1] == 0 && normal[2] == 0)
+                        throw std::runtime_error("Normal nula em " + name);
+                    if (vertex[39] > 31 || (joints >= 256 && (blend < 0 || blend > 1)))
+                        throw std::runtime_error("Material ou peso inválido em " + name);
+                }
                 used[joints & 255] = used[joints >> 8] = true;
             }
             for (unsigned j = 1; j < Constants::meshJoints; j++)
@@ -66,7 +115,32 @@ class Graphics final : private Device {
             for (uint32_t index = 0; index < indexCount; index++) {
                 uint32_t vertex;
                 std::memcpy(&vertex, indexData + sizeof(vertex) * index, sizeof(vertex));
-                require(vertex < vertexCount, "Index out of bounds " + name);
+                if (vertex >= vertexCount)
+                    throw std::runtime_error("Index out of bounds " + name);
+            }
+        }
+        if (mapped) {
+            m3d::msh4::Extension extension(bytes.data() + baseSize, bytes.size() - baseSize,
+                                           vertexCount, indexCount);
+            geometryData.uv = buffer(8 * vertexCount, D3D11_BIND_VERTEX_BUFFER, extension.uv);
+            geometryData.runs = std::move(extension.runs);
+            for (const auto& atlas : extension.textures)
+                geometryData.atlases.push_back(uploadAtlas(atlas));
+        } else {
+            // MSH3 has no material table. Resolve triangle ownership once at
+            // load using the rig, preserving original depth and draw order.
+            const auto* roles = RoomRegistry::roles(name);
+            for (uint32_t i = 0; i < indexCount; i += 3) {
+                uint32_t first;
+                std::memcpy(&first, indexData + 4 * i, 4);
+                if (first >= vertexCount)
+                    throw std::runtime_error("Index out of bounds " + name);
+                const unsigned role = roles[vertexData[44 * first + 40]];
+                auto& runs = geometryData.runs;
+                if (!runs.empty() && runs.back().role == role)
+                    runs.back().count += 3;
+                else
+                    runs.push_back({3, role, 0});
             }
         }
         geometryData.vertices = buffer(44 * vertexCount, D3D11_BIND_VERTEX_BUFFER, vertexData);
@@ -121,8 +195,9 @@ class Graphics final : private Device {
                 {"NORMAL", 0, DXGI_FORMAT_R32G32B32_FLOAT, 0, 12, D3D11_INPUT_PER_VERTEX_DATA, 0},
                 {"TEXCOORD", 0, DXGI_FORMAT_R32G32B32_FLOAT, 0, 24, D3D11_INPUT_PER_VERTEX_DATA, 0},
                 {"COLOR", 0, DXGI_FORMAT_R8G8B8A8_UNORM, 0, 36, D3D11_INPUT_PER_VERTEX_DATA, 0},
-                {"BLENDINDICES", 0, DXGI_FORMAT_R32_UINT, 0, 40, D3D11_INPUT_PER_VERTEX_DATA, 0}};
-            check(device->CreateInputLayout(layoutFields, 5, bytecode.data(), bytecode.size(), &layout),
+                {"BLENDINDICES", 0, DXGI_FORMAT_R32_UINT, 0, 40, D3D11_INPUT_PER_VERTEX_DATA, 0},
+                {"TEXCOORD", 1, DXGI_FORMAT_R32G32_FLOAT, 1, 0, D3D11_INPUT_PER_VERTEX_DATA, 0}};
+            check(device->CreateInputLayout(layoutFields, 6, bytecode.data(), bytecode.size(), &layout),
                   "Layout");
         }
     }
@@ -134,6 +209,52 @@ class Graphics final : private Device {
   public:
     uint32_t* pixels() {
         return readback.data();
+    }
+    // Studio only. Preserve FilmPS RGB verbatim. Read multisample coverage from
+    // the normals target, independent of clothing color and paper background.
+    void previewPixels(uint32_t* destination) {
+        D3D11_TEXTURE2D_DESC desc{};
+        norm.tex->GetDesc(&desc);
+        desc.Usage = D3D11_USAGE_STAGING;
+        desc.BindFlags = 0;
+        desc.CPUAccessFlags = D3D11_CPU_ACCESS_READ;
+        Texture staging;
+        check(device->CreateTexture2D(&desc, nullptr, &staging), "Preview mask");
+        context->CopyResource(staging.Get(), norm.tex.Get());
+        D3D11_MAPPED_SUBRESOURCE data{};
+        check(context->Map(staging.Get(), 0, D3D11_MAP_READ, 0, &data), "Preview readback");
+        const int samples = supersampling * supersampling;
+        const auto* source = pixels();
+        for (int y = 0; y < outputHeight; ++y) {
+            for (int x = 0; x < outputWidth; ++x) {
+                int hits = 0;
+                for (int v = 0; v < supersampling; ++v) {
+                    const auto* row = static_cast<const uint8_t*>(data.pData) +
+                                      size_t(y * supersampling + v) * data.RowPitch;
+                    for (int u = 0; u < supersampling; ++u) {
+                        // R16G16B16A16_FLOAT. A unit normal has at least one
+                        // component >= 1/sqrt(3), irrespective of its sign.
+                        const auto* half = reinterpret_cast<const uint16_t*>(row) +
+                                           (x * supersampling + u) * 4;
+                        hits += ((half[0] | half[1] | half[2]) & 0x7fff) != 0;
+                    }
+                }
+                const int index = y * outputWidth + x;
+                destination[index] = (source[index] & 0x00ffffffu) | (uint32_t(hits * 255 / samples) << 24);
+            }
+        }
+        context->Unmap(staging.Get(), 0);
+    }
+    string adapterName() const {
+        ComPtr<IDXGIDevice> dxgi;
+        ComPtr<IDXGIAdapter> adapter;
+        DXGI_ADAPTER_DESC desc{};
+        check(device.As(&dxgi), "DXGI device");
+        check(dxgi->GetAdapter(&adapter), "DXGI adapter");
+        check(adapter->GetDesc(&desc), "Adapter description");
+        char name[512]{};
+        WideCharToMultiByte(CP_UTF8, 0, desc.Description, -1, name, sizeof(name), nullptr, nullptr);
+        return name;
     }
     Graphics(int width, int height, int samples, m3d::DebugView view, bool profile)
         : Device(0, m3d::Environment::integer("M3D_WARP") != 0), debug(view), outputWidth(width),
@@ -154,8 +275,9 @@ class Graphics final : private Device {
         if (debug == m3d::DebugView::Wireframe)
             wireframe = doubleSided(true);
         uniformBuffer = buffer(sizeof(WorldUniforms), D3D11_BIND_CONSTANT_BUFFER);
-        instance = buffer(16, D3D11_BIND_CONSTANT_BUFFER);
+        instance = buffer(sizeof(InstanceUniforms), D3D11_BIND_CONSTANT_BUFFER);
         context->VSSetConstantBuffers(1, 1, instance.GetAddressOf());
+        context->PSSetConstantBuffers(1, 1, instance.GetAddressOf());
         linear = sampler(D3D11_FILTER_MIN_MAG_LINEAR_MIP_POINT);
         compare = sampler(D3D11_FILTER_COMPARISON_MIN_MAG_LINEAR_MIP_POINT, D3D11_COMPARISON_LESS_EQUAL);
         raster = doubleSided();
@@ -178,18 +300,33 @@ class Graphics final : private Device {
         context->PSSetSamplers(1, 1, compare.GetAddressOf());
         context->RSSetState(raster.Get());
     }
-    void geometry(const Instance& draw) {
-        auto& geometryData = meshes.at(draw.mesh);
-        UINT offsetData[4]{draw.joints.base};
-        context->UpdateSubresource(instance.Get(), 0, nullptr, offsetData, 0, 0);
+    void geometry(const Instance& draw, bool sunPass = false) {
+        const auto& data = meshes.at(draw.mesh);
         if (counters) {
-            ++counters->draws;
-            counters->triangles += geometryData.count / 3;
+            counters->draws += unsigned(data.runs.size());
+            counters->triangles += data.count / 3;
         }
-        UINT stride = 44, offset = 0;
-        context->IASetVertexBuffers(0, 1, geometryData.vertices.GetAddressOf(), &stride, &offset);
-        context->IASetIndexBuffer(geometryData.indices.Get(), DXGI_FORMAT_R32_UINT, 0);
-        context->DrawIndexed(geometryData.count, 0, 0);
+        UINT strides[] = {44, 8}, offsets[] = {0, 0};
+        ID3D11Buffer* inputs[] = {data.vertices.Get(), data.uv.Get()};
+        context->IASetVertexBuffers(0, 2, inputs, strides, offsets);
+        context->IASetIndexBuffer(data.indices.Get(), DXGI_FORMAT_R32_UINT, 0);
+        UINT first = 0;
+        for (const auto& run : data.runs) {
+            InstanceUniforms constants{draw.joints.base, draw.flags | run.role};
+            if (run.texture) {
+                const auto& atlas = data.atlases[run.texture - 1];
+                constants.instanceFlags |= atlas.flags;
+                ID3D11ShaderResourceView* maps[] = {atlas.color.Get(), atlas.mask.Get()};
+                ID3D11SamplerState* filters[] = {atlas.colorFilter.Get(), atlas.maskFilter.Get()};
+                context->PSSetShaderResources(7, 2, maps);
+                context->PSSetSamplers(2, 2, filters);
+            }
+            if (sunPass)
+                context->PSSetShader((constants.instanceFlags & CT_CUTOUT) ? cutout.Get() : nullptr, nullptr, 0);
+            context->UpdateSubresource(instance.Get(), 0, nullptr, &constants, 0, 0);
+            context->DrawIndexed(run.count, first, 0);
+            first += run.count;
+        }
     }
     ComPtr<ID3D11VertexShader> stroke;
     ComPtr<ID3D11PixelShader> pigment;
@@ -234,8 +371,11 @@ class Graphics final : private Device {
     }
     Geometry& prepare(const char* mesh) {
         auto& geometry = meshes[mesh];
-        if (!geometry.count)
-            load(geometry, mesh);
+        if (!geometry.count) {
+            Geometry replacement;
+            load(replacement, mesh);
+            geometry = std::move(replacement);
+        }
         return geometry;
     }
     const Skylight& prepareLighting(const Room& room) {
@@ -267,11 +407,11 @@ class Graphics final : private Device {
         upload(palette, data);
         context->VSSetShaderResources(6, 1, skin.GetAddressOf());
     }
-    void cast(const Constants& scene) {
+    void cast(const Constants& scene, bool sunPass = false) {
         if (shell)
             return;
         for (size_t i = 1; i < scene.instances.size(); ++i)
-            geometry(scene.instances[i]);
+            geometry(scene.instances[i], sunPass);
     }
     void draw(Constants& constants, const Ink* ink, m3d::Performance* profile) {
         counters = profile;
@@ -304,17 +444,18 @@ class Graphics final : private Device {
         context->IASetInputLayout(layout.Get());
         ID3D11ShaderResourceView* none[5] = {};
         context->PSSetShaderResources(0, 5, none);
+        context->PSSetShaderResources(9, 1, none);
         // The same animated geometry feeds the light's and the player's view.
         viewport(shadowSize, shadowSize);
         context->OMSetRenderTargets(0, nullptr, shadowMap.depth.Get());
         context->ClearDepthStencilView(shadowMap.depth.Get(), D3D11_CLEAR_DEPTH, 1, 0);
         context->VSSetShader(shadow.Get(), nullptr, 0);
         context->PSSetShader(nullptr, nullptr, 0);
-        geometry(constants.instances.front());
-        cast(constants);
+        geometry(constants.instances.front(), true);
+        cast(constants, true);
         viewport(outputWidth * supersampling, outputHeight * supersampling);
-        ID3D11RenderTargetView* targets[] = {albedo.color.Get(), norm.color.Get()};
-        context->OMSetRenderTargets(2, targets, zbuffer.depth.Get());
+        ID3D11RenderTargetView* targets[] = {albedo.color.Get(), norm.color.Get(), finish.color.Get()};
+        context->OMSetRenderTargets(finish.tex ? 3 : 2, targets, zbuffer.depth.Get());
         float clear[4] = {};
         context->ClearRenderTargetView(targets[0], clear);
         context->ClearRenderTargetView(targets[1], clear);
@@ -335,6 +476,7 @@ class Graphics final : private Device {
         ID3D11ShaderResourceView* surfaceViews[] = {albedo.srv.Get(), norm.srv.Get(), shadowMap.srv.Get()};
         context->PSSetShaderResources(0, 3, surfaceViews);
         context->PSSetShaderResources(5, 1, stage.sky.GetAddressOf());
+        context->PSSetShaderResources(9, 1, finish.srv.GetAddressOf());
         context->PSSetShader(occluded.Get(), nullptr, 0);
         cast(constants);
         context->OMSetRenderTargets(1, light.color.GetAddressOf(), nullptr);

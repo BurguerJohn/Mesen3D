@@ -1,5 +1,6 @@
 // Orthographic diorama. All shading and occlusion use the current 3D pose.
 #include "room_effects.h"
+#include "instance_flags.h"
 cbuffer World : register(b0) {
     float4 rightV,upV,eyeV,lightU,lightV,sun;
     float span,age; uint effects; float day;
@@ -11,7 +12,9 @@ cbuffer World : register(b0) {
 };
 cbuffer Instance : register(b1) {
     uint jointBase;
+    uint instanceFlags;
 };
+bool instanceHas(uint flag) { return (instanceFlags & flag) != 0; }
 struct JointMatrix { float4 x, y, z; };
 StructuredBuffer<JointMatrix> palette : register(t6);
 bool effect(uint flag) { return (effects & flag) != 0; }
@@ -21,8 +24,13 @@ Texture2D<float> shadowMap:register(t2);
 Texture2D<float4> hdrMap:register(t3);
 Texture2D<float4> veilMap:register(t4);
 Texture3D<float> skyDeficit:register(t5);
+Texture2D<float4> diffuseAtlas:register(t7);
+Texture2D<float4> controlAtlas:register(t8);
+Texture2D<float2> finishMap:register(t9);
 SamplerState bilinear:register(s0);
 SamplerComparisonState pcf:register(s1);
+SamplerState atlasFilter:register(s2);
+SamplerState materialPoint:register(s3);
 
 struct Vertex {
     float3 p:POSITION;
@@ -30,6 +38,7 @@ struct Vertex {
     float3 uv:TEXCOORD0;
     float4 col:COLOR0;
     uint id:BLENDINDICES0;
+    float2 surface:TEXCOORD1;
 };
 struct Varying {
     float4 pos:SV_Position;
@@ -50,10 +59,10 @@ float bulge(float2 p) {
     return quilt*6.92*exp(-dot(d,d))*(1-smoothstep(12.,16.,abs(p.x-40)));
 }
 float3 shape(Vertex a) {
-    if(!effect(CT_OUTDOOR)&&a.id==51) return a.p+float3(0,0,bulge(a.p.xy));
+    if(instanceHas(CT_STAGE)&&!effect(CT_OUTDOOR)&&a.id==51) return a.p+float3(0,0,bulge(a.p.xy));
     float3 p=mulJ(a.id&255,float4(a.p,1));
     if(a.id>255)p=lerp(p,mulJ(a.id>>8,float4(a.p,1)),a.uv.z);
-    if(effect(CT_OUTDOOR)&&a.id==0){
+    if(instanceHas(CT_STAGE)&&effect(CT_OUTDOOR)&&a.id==0){
         uint k=(uint)round(a.col.a*255);
         if(k==17||k==22) {
             float front=dot(a.uv,eyeV.xyz)-eyeV.w;
@@ -94,8 +103,18 @@ float3 shape(Vertex a) {
     }
     return p;
 }
-float4 SunVS(Vertex a):SV_Position {
-    return float4(sunSpace(shape(a)),1);
+struct SunVertex {
+    float4 pos:SV_Position;
+    float2 uv:TEXCOORD0;
+};
+SunVertex SunVS(Vertex a) {
+    SunVertex result;
+    result.pos=float4(sunSpace(shape(a)),1);
+    result.uv=a.surface;
+    return result;
+}
+void CutoutPS(SunVertex a) {
+    clip(diffuseAtlas.Sample(atlasFilter,a.uv).a-.5);
 }
 Varying SceneVS(Vertex a) {
     Varying o;
@@ -103,7 +122,7 @@ Varying SceneVS(Vertex a) {
     float3 n=mulJ(a.id&255,float4(a.n,0));
     if(a.id>255)n=lerp(n,mulJ(a.id>>8,float4(a.n,0)),a.uv.z);
     n=normalize(n);
-    if(!effect(CT_OUTDOOR)&&a.id==51){
+    if(instanceHas(CT_STAGE)&&!effect(CT_OUTDOOR)&&a.id==51){
         float2 k=float2(.17,0);
         float2 grad=float2(bulge(p.xy+k)-bulge(p.xy-k),bulge(p.xy+k.yx)-bulge(p.xy-k.yx))/.34;
         n=normalize(n-float3(n.z*grad,0));
@@ -112,11 +131,10 @@ Varying SceneVS(Vertex a) {
     o.pos=float4((dot(rightV.xyz,p)-rightV.w)*2/span,(dot(upV.xyz,p)-upV.w)*2*width/height/span,
         .5-(z-eyeV.w)/600,1);
     o.normal=float4(n,z);
-    o.uv=a.id>255?a.p:a.uv;
+    o.uv=instanceHas(CT_TEXTURED) ? float3(a.surface,0) : (a.id>255 ? a.p : a.uv);
     o.col=a.col;
-    if((a.id>0&&a.id<47)||(a.id>=59&&a.id<148)||a.id>255)o.col.a+=32./255.;
-    uint j=a.id&255;
-    if((j>=1&&j<=16)||(effect(CT_OUTDOOR)&&(j==17||j==18))||(j>=59&&j<=61))o.col.a+=64./255.;
+    if(instanceHas(CT_LIVING)) o.col.a+=32./255.;
+    if(instanceHas(CT_HERO)) o.col.a+=64./255.;
     return o;
 }
 float hash(float2 x) {
@@ -127,15 +145,45 @@ float noise(float2 p) {
     float2 f=frac(p);f=f*f*(3-2*f);float2 v=floor(p);
     return lerp(lerp(hash(v),hash(v+float2(1,0)),f.x),lerp(hash(v+float2(0,1)),hash(v+1),f.x),f.y);
 }
-struct GBuffer { float4 albedo:SV_Target0; float4 normals:SV_Target1; };
+// The existing deferred pass stores pigment as sRGB bytes. Hardware filtered
+// the atlas in linear space. Re-encode only when crossing this boundary.
+float3 pigmentSRGB(float3 linearColor) {
+    float3 hi = 1.055 * pow(saturate(linearColor),1./2.4) - .055;
+    return lerp(12.92 * linearColor,hi,step(.0031308,linearColor));
+}
+float4 paintedColor(Varying a, out float2 finish) {
+    finish=float2(1,1);
+    float4 result=a.col;
+    [branch] if(instanceHas(CT_TEXTURED)) {
+        float4 texel=diffuseAtlas.Sample(atlasFilter,a.uv.xy);
+        if(instanceHas(CT_CUTOUT)) clip(texel.a-.5);
+        result.rgb*=pigmentSRGB(texel.rgb);
+        if(instanceHas(CT_MASKED)) {
+            float3 data=controlAtlas.SampleLevel(materialPoint,a.uv.xy,0).rgb;
+            uint kind=(uint)round(data.r*255);
+            uint flags=(uint)round(result.a*255);
+            if(kind!=0) flags=(flags&96)|kind;
+            result.a=(flags|128)/255.;
+            finish=data.gb;
+        }
+    }
+    return result;
+}
+struct GBuffer { float4 albedo:SV_Target0; float4 normals:SV_Target1; float2 finish:SV_Target2; };
 GBuffer ScenePS(Varying a) {
     GBuffer b;
+    a.col=paintedColor(a,b.finish);
     float3 n=normalize(a.normal.xyz);
     if (dot(n,eyeV.xyz)<0)n=-n;
     float3 p=a.uv;
     uint kind=(uint)round(a.col.a*255)&31;
     float3 ink=a.col.rgb;
-    if(kind==1) {
+    if(instanceHas(CT_TEXTURED)) {
+        // UV details already include surface grain and seams.
+        b.albedo=a.col;
+        b.normals=float4(n,a.normal.w);
+        return b;
+    } else if(kind==1) {
         float2 q=float2(p.x,p.y+.78*p.z);
         float grain=noise(q*float2(.06,.3))+.26*noise(q*float2(.19,.88));
         q.y+=.65*grain+.11*sin(q.x*.23);
@@ -159,6 +207,8 @@ struct Screen { float4 pos:SV_Position;float2 uv:TEXCOORD; };
 // Transparent ink for distant foreground obstructions (sitting-room wall,
 // banisters). The blanket, the ground and other characters stay opaque.
 float4 VeilPS(Varying a):SV_Target {
+    float2 unused;
+    a.col=paintedColor(a,unused);
     int3 px=int3(a.pos.xy,0);
     float4 obstacle=normalMap.Load(px);
     uint layer=(uint)round(baseMap.Load(px).a*255);
@@ -329,6 +379,13 @@ float4 LightPS(Screen a):SV_Target {
     float contact=effect(CT_OUTDOOR)?outdoorContact(p,n):groundShadow(p,n);
     float ndl=dot(n,sun.xyz);
     float visibility=shadow(p,n,ang);
+    [branch] if((raw & 128)!=0) {
+        float2 finish=finishMap.Load(int3(ip,0));
+        linework*=finish.y;
+        float gloss=1-finish.x;
+        float hot=saturate(dot(n,normalize(V+sun.xyz)));
+        pigment+=float3(1,.94,.84)*visibility*gloss*gloss*pow(hot,lerp(10,72,gloss))*.48;
+    }
     if(effect(CT_OUTDOOR))return festivalLight(ip,base,dn,p,pigment,raw,linework,ao,visibility,contact);
     float sky=.5+.5*n.z;
     float3 ambient=lerp(float3(.32,.19,.18),float3(.44,.57,.84),sky);

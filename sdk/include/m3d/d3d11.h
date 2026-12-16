@@ -205,12 +205,38 @@ class Device {
         check(device->CreateRasterizerState(&desc, &raster), "Rasterizer");
         return raster;
     }
-    Sampler sampler(D3D11_FILTER filter, D3D11_COMPARISON_FUNC comparison = D3D11_COMPARISON_NEVER) const {
+    // Hardware decodes sRGB before interpolation and mip generation. Data maps
+    // keep their original bytes, including integer IDs in individual channels.
+    ShaderView rgba8(UINT width, UINT height, const void* rgba, bool srgb) const {
+        D3D11_TEXTURE2D_DESC desc{};
+        desc.Width = width;
+        desc.Height = height;
+        desc.MipLevels = srgb ? 0 : 1;
+        desc.ArraySize = 1;
+        desc.Format = srgb ? DXGI_FORMAT_R8G8B8A8_UNORM_SRGB : DXGI_FORMAT_R8G8B8A8_UNORM;
+        desc.SampleDesc.Count = 1;
+        desc.Usage = D3D11_USAGE_DEFAULT;
+        desc.BindFlags = D3D11_BIND_SHADER_RESOURCE;
+        if (srgb) {
+            desc.BindFlags |= D3D11_BIND_RENDER_TARGET;
+            desc.MiscFlags = D3D11_RESOURCE_MISC_GENERATE_MIPS;
+        }
+        Texture texture;
+        check(device->CreateTexture2D(&desc, nullptr, &texture), "Atlas texture");
+        context->UpdateSubresource(texture.Get(), 0, nullptr, rgba, width * 4, 0);
+        ShaderView view;
+        check(device->CreateShaderResourceView(texture.Get(), nullptr, &view), "Atlas view");
+        if (srgb)
+            context->GenerateMips(view.Get());
+        return view;
+    }
+    Sampler sampler(D3D11_FILTER filter, D3D11_COMPARISON_FUNC comparison = D3D11_COMPARISON_NEVER,
+                    D3D11_TEXTURE_ADDRESS_MODE address = D3D11_TEXTURE_ADDRESS_CLAMP) const {
         D3D11_SAMPLER_DESC desc{};
         desc.Filter = filter;
-        desc.AddressU = desc.AddressV = desc.AddressW = D3D11_TEXTURE_ADDRESS_CLAMP;
+        desc.AddressU = desc.AddressV = desc.AddressW = address;
         desc.MaxLOD = D3D11_FLOAT32_MAX;
-        desc.MaxAnisotropy = 1;
+        desc.MaxAnisotropy = filter == D3D11_FILTER_ANISOTROPIC ? 4 : 1;
         desc.ComparisonFunc = comparison;
         Sampler state;
         check(device->CreateSamplerState(&desc, &state), "Sampler");

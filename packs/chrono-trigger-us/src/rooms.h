@@ -1,6 +1,7 @@
 #pragma once
 #include <m3d/math.h>
 #include <stdexcept>
+#include <string_view>
 #include "room_effects.h"
 
 enum class Terrain { Flat, Plaza, Bell };
