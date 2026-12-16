@@ -22,7 +22,7 @@ public:
 
 private:
 	PackGraphics _hd;
-	void DrawPackGraphics();
+	void DrawLegacyPixel2x();
 	constexpr static int SpriteLayerIndex = 4;
 	constexpr static int ColorWindowIndex = 5;
 

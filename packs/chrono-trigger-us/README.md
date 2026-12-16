@@ -4,27 +4,29 @@ The graphics pack supports the unheadered 4,194,304-byte USA release with SHA-25
 
 The bedroom, living room, kitchen, Leene Square, bell and Gato’s arena have enhanced graphics. Other locations use native graphics. Use the arrow keys to move, X to talk or confirm, Z to run or cancel and Enter to start. Ctrl + 7 frames Gato.
 
-## Scenes
+## Playing
 
-Run `.\Mesen3D.exe --scene battle` from the Windows download or `python launch.py --scene battle` from source. In battle, wait for Crono’s gauge, select Att. and confirm Gato with X. The victory clip plays before the reward. Esc skips it.
+Start the game normally. The Windows download includes the victory cutscene and excludes demo states and replays. Visit Leene Square, pass the fountain and head west from the bell to find Gato. Wait for Crono's gauge, select Att. and confirm Gato with X. The video plays before the reward. Esc skips it.
 
-| Scene | Starting point |
-| --- | --- |
-| awakening | Opening sequence |
-| bedroom | Crono’s room after the conversation |
-| living-room | Downstairs |
-| kitchen | After talking to Gina |
-| square | Entrance to Leene Square |
-| gato | Gato’s challenge |
-| battle | Start of the battle |
-| tour | Replay from the bedroom to the kitchen |
-| fair | Replay through the fair and Gato’s arena |
-
-Use `--original` for SNES graphics, `--pixel` for 2x pixel art, `--sprites` for sprites only, `--light` to disable supersampling or `--no-blur` to disable depth of field. Press Ctrl + G during a replay to take control.
+Use `--original` for SNES graphics, `--pixel` for 2x pixel art, `--sprites` for sprites only, `--light` to disable supersampling or `--no-blur` to disable depth of field. For local testing, place .mss files in `work/chrono-trigger-us/demos/states/` and .mmo files in `work/chrono-trigger-us/demos/replays/` at the repository root. Use `python launch.py --list` to see available names and `python launch.py --scene NAME` to load one. Ctrl + G takes control during a replay.
 
 ## Development
 
-All paths below are relative to this pack unless stated otherwise. The addresses in `src/scene.h` and `src/FairFrame.h` apply only to this revision. The renderer reads the frame snapshots in `src/runtime.h`. The battle poses and victory detection live in `src/duel.h` and `src/cinema.h`. Use `tools/build.cmd` for the renderer and `tools/shaders.cmd` for HLSL changes.
+All paths below are relative to this pack unless stated otherwise. Use the [Studio diagnostics workflow](../../tools/studio/README.md#diagnóstico-e-regressão-do-chrono-trigger) from the repository root to build and verify a private candidate. The DLL and compiled shaders must come from the same build. `tools/build.cmd test` puts both in the native work folder. An ordinary `tools/build.cmd` installs both.
+
+### Adding a room
+
+1. Declare the runtime files in `pack.json`. Add a unique, stable room ID and WRAM map ID in `studio.json` under `rooms`. Reordering entries does not affect recorded frames. The Studio catalog, Blender studies and compiled renderer share this data. Python generates `room_table.inc` at build time. The DLL has no runtime JSON dependency.
+2. Specify the mesh and, for exterior maps, the AO volume. The camera array contains target X and Y, yaw and pitch in degrees, view span and oblique span. Each lamp row gives X, Y, Z and power. The three party slots start at `hero_slot`. Indoor detection uses the eight hexadecimal background words sampled by `RoomRegistry::interior`. Add exterior IDs to `page.rooms` so Studio can read FIR1 snapshots.
+3. Select terrain, visual effects, visitors and encounter behavior explicitly. Add any new shader effect flag to `src/room_effects.h` and the registry validator. Write a scenario in `tests/scenarios.json` and keep the corresponding save under the local demos folder.
+
+### Runtime contracts
+
+- `src/scene.h` and `src/FairFrame.h` describe this ROM revision. The 17,176-byte snapshot ABI stays stable. For indoor parties, the two unused tiles at the end of the snapshot can hold a tagged sample. Original solo recordings work without it.
+- `PartySystem` tracks the three WRAM party entries. Crono is the supported leader. Missing companion models are marked in amber with their IDs while the scene remains in 3D. A missing leader model or an unsupported battle formation selects native graphics. The journal records the policy and IDs.
+- `SceneAssembler`, `CameraDirector`, `CombatSystem` and `GatoDuel` consume the same sample. `cinema.h` handles victory video events. `ReadPackPose` supports legacy studies with 64 or 160 transforms and current studies with 256, optionally followed by eight camera floats.
+- MSH3 stores 8-bit local joint indices. Each mesh instance has a separate range of 256 matrices in the D3D11 structured buffer at vertex slot t6. The draw offset is in b1. The scene constants in b0 hold lighting, AO and contact data. Changing one actor's local joint 5 leaves other instances untouched.
+- Session and performance logs are opt-in. The SDK writes one event per change of fallback state, a count on exit for multi-frame runs, each new identifier once and a timing summary every 120 rendered frames plus any remaining samples on release.
 
 Run Blender 5.2 in background mode with factory settings and the script `blender/models/build_house.py` or `blender/fair/build_fair.py`. The scripts regenerate tracked assets and save editable scenes to `work/chrono-trigger-us/blender/` at the repository root. Use a clean checkout and review changes before staging. Export edited house scenes with `blender/models/export_overrides.py`. Keep bedroom.mesh, living-room.mesh and actors.mesh together under the ignored overrides folder. Launch with `--edited`.
 
@@ -32,8 +34,8 @@ Run the following from the repository root.
 
 ```powershell
 python packs/chrono-trigger-us/tests/test_assets.py
-python launch.py --scene battle --verify-video
+python launch.py --check
 python packs/chrono-trigger-us/tests/test_release.py work/Mesen3D-win-x64.zip "roms/my game.sfc"
 ```
 
-The release test uses a temporary copy of your ROM, checks both renderers, exercises a replay, finishes the battle and verifies that emulation resumes after the cutscene.
+The release test checks the contents and launches a validation with a temporary ROM copy. With the local battle and awakening states and fair and tour replays, it also tests playback and verifies that emulation resumes after the victory cutscene.

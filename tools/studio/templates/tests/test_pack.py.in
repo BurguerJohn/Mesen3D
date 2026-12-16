@@ -1,0 +1,21 @@
+"""Teste mínimo do contrato de distribuição e da página estendida."""
+import json
+from pathlib import Path
+import unittest
+
+ROOT = Path(__file__).resolve().parents[1]
+
+
+class PackTest(unittest.TestCase):
+    def test_contract(self):
+        pack = json.loads((ROOT / "pack.json").read_text(encoding="utf-8"))
+        self.assertRegex(pack["sha256"], "^[a-f0-9]{64}$")
+        self.assertEqual(pack["renderer"], "plugin")
+        for name in pack["assets"]:
+            self.assertTrue((ROOT / "assets" / name).is_file())
+        studio = json.loads((ROOT / "studio.json").read_text(encoding="utf-8"))
+        self.assertEqual(bytes.fromhex(studio["page"]["signature"]), b"M3D1")
+
+
+if __name__ == "__main__":
+    unittest.main()

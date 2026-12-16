@@ -1,5 +1,7 @@
 #pragma once
 #include <cstdint>
+#include <cstring>
+#include <type_traits>
 // Snapshot taken at the same VBlank as the native SNES image. No pointers
 // into mutable emulated memory cross the video thread boundary.
 struct PackFrame {
@@ -13,6 +15,24 @@ struct PackFrame {
     uint8_t lines[224]; // low four bits brightness, bit 4 native scanline
     uint8_t oam[544];
     uint8_t tiles[16384];
+
+    // SampleScene staging only. A non-streaming pack can explicitly reserve
+    // unused tiles at the end of its own OBJ bank. The transfer header stays
+    // in the staging frame. Native VRAM, the first bank and the ABI are intact.
+    static constexpr unsigned TailTag = 0x314c544d;
+    template<class T> void stageTail(const T& data) {
+        static_assert(std::is_trivially_copyable_v<T> && sizeof(T)<=8192);
+        const uint32_t transfer[]{TailTag,sizeof(T)};
+        std::memcpy(tiles,transfer,sizeof(transfer));
+        std::memcpy(tiles+sizeof(tiles)-sizeof(T),&data,sizeof(T));
+    }
+    void copyTail(PackFrame& target) const {
+        uint32_t transfer[2];
+        std::memcpy(transfer,tiles,sizeof(transfer));
+        if(transfer[0]!=TailTag || transfer[1]>8192) return;
+        const auto offset=sizeof(tiles)-transfer[1];
+        std::memcpy(target.tiles+offset,tiles+offset,transfer[1]);
+    }
 };
 static_assert(sizeof(PackFrame)==17176);
 using PackRender = uint32_t* (*)(const PackFrame*, const uint32_t*, uint32_t, uint32_t, uint32_t*, uint32_t*);

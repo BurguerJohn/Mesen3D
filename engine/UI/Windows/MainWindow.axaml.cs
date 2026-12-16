@@ -208,7 +208,7 @@ namespace Mesen.Windows
 
 		protected override void OnClosed(EventArgs e)
 		{
-			FinishFilm(false);
+			FinishFilm(false, FilmEnd.WindowClosed);
 			base.OnClosed(e);
 			_mouseManager?.Dispose();
 		}
@@ -871,6 +871,9 @@ namespace Mesen.Windows
 		private static extern int StartFilm(IntPtr parent, string path);
 		[DllImport("PackRenderer")] private static extern int UpdateFilm(int x, int y, int width, int height);
 		[DllImport("PackRenderer")] private static extern void EndFilm();
+		private enum FilmEnd { Stopped, Escape, WindowClosed, EmulationResumed, PauseTimeout, StartFailed }
+		[DllImport("PackRenderer")] private static extern void EndFilmWithReason(FilmEnd reason);
+		private static readonly bool _traceFilm = !string.IsNullOrEmpty(Environment.GetEnvironmentVariable("M3D_TELEMETRY"));
 		private readonly DispatcherTimer _filmTimer = new() { Interval = TimeSpan.FromMilliseconds(33) };
 		private int _waitingForPause;
 		private static readonly string VictoryPath = Environment.GetEnvironmentVariable("M3D_VICTORY_VIDEO")
@@ -890,30 +893,37 @@ namespace Mesen.Windows
 		{
 			if(_waitingForPause > 0) {
 				if(!EmuApi.IsPaused()) {
-					if(--_waitingForPause == 0) FinishFilm(true);
+					if(--_waitingForPause == 0) FinishFilm(true, FilmEnd.PauseTimeout);
 					return;
 				}
 				_waitingForPause = 0;
 				if(StartFilm(TryGetPlatformHandle()?.Handle ?? IntPtr.Zero, VictoryPath) == 0) {
-					FinishFilm(true);
+					FinishFilm(true, FilmEnd.StartFailed);
 					return;
 				}
 				if(_testFilm) File.WriteAllText("display-film.txt", $"pause={EmuApi.IsPaused()} {Environment.TickCount64}\n");
 			}
 			Point origin = _rendererPanel.TranslatePoint(default, this) ?? default;
 			Rect bounds = _rendererPanel.Bounds;
-			if(!EmuApi.IsPaused() || UpdateFilm((int)(origin.X * RenderScaling), (int)(origin.Y * RenderScaling),
+			if(!EmuApi.IsPaused()) {
+				FinishFilm(true, FilmEnd.EmulationResumed);
+			} else if(UpdateFilm((int)(origin.X * RenderScaling), (int)(origin.Y * RenderScaling),
 				(int)(bounds.Width * RenderScaling), (int)(bounds.Height * RenderScaling)) == 0) {
 				FinishFilm(true);
 			}
 		}
 
-		private void FinishFilm(bool resume)
+		private void FinishFilm(bool resume, FilmEnd reason = FilmEnd.Stopped)
 		{
 			if(!_filmTimer.IsEnabled) return;
 			_filmTimer.Stop();
 			_filmTimer.Tick -= FilmTick;
-			EndFilm();
+			if(_traceFilm) {
+				try { EndFilmWithReason(reason); }
+				catch(EntryPointNotFoundException) { EndFilm(); } // Pre-telemetry pack
+			} else {
+				EndFilm();
+			}
 			if(resume) EmuApi.Resume();
 			if(resume && _testFilm) {
 				File.AppendAllText("display-film.txt", $"resume={!EmuApi.IsPaused()} {Environment.TickCount64}\n");
@@ -925,7 +935,7 @@ namespace Mesen.Windows
 		{
 			if(_filmTimer.IsEnabled && e.Key == Key.Escape) {
 				e.Handled = true;
-				FinishFilm(true);
+				FinishFilm(true, FilmEnd.Escape);
 				return;
 			}
 			if(_testModeEnabled && e.KeyModifiers == KeyModifiers.Alt && ProcessTestModeShortcuts(e.Key)) {

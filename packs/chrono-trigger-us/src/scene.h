@@ -1,41 +1,71 @@
 #pragma once
-#include "FairFrame.h"
+#include "party.h"
 
-extern "C" __declspec(dllexport) SceneSelection IdentifyScene(const uint16_t* vram,const uint8_t* ram,bool world) {
-        int room=0;
-        // Eight cells in independent regions of BG2 in Crono's house.
-        static constexpr int address[]={168,169,264,360,361,277,246,330};
-        static constexpr uint16_t expected[2][8]={
-            {0x610,0x611,0xf8a,0xfba,0xfbb,0xf85,0xfa2,0x15a4},
-            {0xebd,0xebe,0xd66,0x15b0,0x15b1,0x46b9,0x5e73,0x1584}
-        };
-        for(int r=0;r<2;r++) {
-            int i=0;
-            while(i<8 && vram[0x6800+address[i]]==expected[r][i]) i++;
-            if(i==8) room=r+1;
+#include <m3d/plugin.h>
+class MemoryReader {
+    static constexpr unsigned background = 0x6800;
+
+  public:
+    static bool accepts(const m3d::VideoFrame& input) {
+        return input.native && RoomRegistry::find(input.snapshot.room);
+    }
+    static SceneSelection identify(const uint16_t* vram, const uint8_t* ram, bool world) {
+        if (!vram)
+            return {};
+        auto* room = RoomRegistry::interior(vram + background);
+        if (world && !room)
+            room = FairFrame::streamingRoom(ram);
+        if (!room)
+            return {};
+        return {int(room->id), room->bedroom() && vram[background + 143] == 0x1e1e, room->outdoor()};
+    }
+    static void unmapped(const PackFrame& frame, const uint8_t* ram) {
+        if (auto* log = telemetry()) {
+            m3d::SceneContext scene{frame.number, 0, FairFrame::word(ram, FairFrame::MapId)};
+            std::copy_n(ram + FairFrame::Party, 3, scene.party.begin());
+            bool known = RoomRegistry::byMap(scene.map) != nullptr;
+            if (!known)
+                log->discover(scene, "map_id", scene.map);
+            log->state(scene, known ? "MapNotReady" : "UnknownMap");
         }
-        if(world && !room) room=FairFrame::room(ram);
-        return {room, room==1 && vram[0x6800+143]==0x1e1e, room>=3};
-}
-
-extern "C" __declspec(dllexport) void SampleScene(PackFrame& frame,const uint8_t* wram) {
-        auto sceneId=frame.room;
-        if(!wram || !sceneId)return;
-        if(sceneId>=3){ FairFrame fair{}; fair.sample(wram); fair.write(frame); }
-        // Chrono Trigger USA, opening visit. Each actor occupies two bytes
-        // per array. Crono has different slots in the two map object lists.
-        const int offset=sceneId==2?4:2;
-        auto word=[&](int base){return wram[base+offset] | (wram[base+offset+1]<<8);};
-        const int x=word(0xa00), y=word(0xa80);
-        const int facing=wram[0x1600+offset], action=wram[0x1680+offset];
-        if(x>=256 || y>=224 || facing>3 || action>31)return;
-        frame.heroX=uint8_t(x);
-        frame.heroY=uint8_t(y);
-        frame.heroMotion=uint8_t(PackFrame::HeroValid | (action<<2) | facing);
+    }
+    static void sample(PackFrame& frame, const uint8_t* wram) {
+        if (!wram)
+            return;
+        const auto* room = RoomRegistry::find(frame.room);
+        if (!room)
+            return unmapped(frame, wram);
+        if (room->outdoor()) {
+            FairFrame fair{};
+            fair.sample(wram);
+            fair.write(frame);
+        } else
+            PartySystem::sampleInterior(frame, *room, wram);
+        const auto offset = room->heroSlot * 2;
+        auto word = [&](int base) { return wram[base + offset] | (wram[base + offset + 1] << 8); };
+        const int x = word(FairFrame::PositionX), y = word(FairFrame::PositionY);
+        const int facing = wram[FairFrame::Facing + offset], action = wram[FairFrame::Action + offset];
+        if (x >= 256 || y >= 224 || facing > 3 || action > 31)
+            return;
+        frame.heroX = uint8_t(x);
+        frame.heroY = uint8_t(y);
+        frame.heroMotion = uint8_t(PackFrame::HeroValid | (action << 2) | facing);
     }
 
-extern "C" __declspec(dllexport) void ScrollScene(PackFrame& frame,int x,int y) {
-    auto data=frame.tiles+FairFrame::Page;
-    int16_t offsets[]={FairFrame::scroll(x),FairFrame::scroll(y)};
-    memcpy(data+offsetof(FairFrame,sx),offsets,sizeof(offsets));
-}
+    static void scroll(PackFrame& frame, int x, int y) {
+        auto data = frame.tiles + FairFrame::Page;
+        int16_t offsets[] = {FairFrame::scroll(x), FairFrame::scroll(y)};
+        memcpy(data + offsetof(FairFrame, sx), offsets, sizeof(offsets));
+    }
+};
+
+template <> struct m3d::PluginObserver<MemoryReader> {
+    static void rejected(const PackFrame* frame, const char* reason, const char* error = "") noexcept {
+        if (auto* log = telemetry())
+            log->state(frame ? PartySystem::snapshot(*frame) : m3d::SceneContext{}, reason, "native", error);
+    }
+    static void release() noexcept {
+        if (auto* log = telemetry())
+            log->finish();
+    }
+};

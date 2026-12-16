@@ -20,69 +20,94 @@
 #include "scene.h"
 #include "cinema.h"
 using namespace std;
-static int opt(const char* k, int fallback=0) {
-    auto v=getenv(k);
-    return v ? atoi(v) : fallback;
-}
-static void report(const string& msg) {
-    ofstream("renderer.log", ios::app)<<msg<<endl;
-}
+#include <m3d/reload.h>
 #include "runtime.h"
 
 // Export the exact same kinematic data for Blender without rendering the GPU
 // passes or accessing a live instance of the emulator.
 extern "C" __declspec(dllexport) int ReadPackPose(const PackFrame* frame, void* matrices, size_t length) {
     try {
-        if(!frame||frame->version!=0x31443343||frame->room<1||frame->room>5||!matrices)return 0;
-        static Director d;
-        const size_t poseBytes=length>=sizeof(d.c.rows)?sizeof(d.c.rows):64*3*sizeof(Row),cameraBytes=8*sizeof(float);
-        if(length!=poseBytes&&length!=poseBytes+cameraBytes)return 0;
-        d.step(*frame);
-        memcpy(matrices,d.c.rows,poseBytes);
-        if(length>poseBytes){
-            const float camera[]={d.target.x,d.target.y,d.target.z,d.yaw,d.pitch,d.size,d.day,d.c.age};
-            memcpy(static_cast<uint8_t*>(matrices)+poseBytes,camera,cameraBytes);
+        if (!frame || frame->version != 0x31443343 || !RoomRegistry::find(frame->room) || !matrices)
+            return 0;
+        static SceneAssembler timeline;
+        constexpr size_t cameraBytes = 8 * sizeof(float);
+        size_t poseBytes = 0;
+        for (unsigned count : {64u, 160u, Constants::meshJoints}) {
+            size_t bytes = count * sizeof(m3d::JointMatrix);
+            if (length == bytes || length == bytes + cameraBytes)
+                poseBytes = bytes;
+        }
+        if (!poseBytes || !timeline.read(*frame))
+            return 0;
+        static array<m3d::JointMatrix, Constants::meshJoints> exported = [] {
+            array<m3d::JointMatrix, Constants::meshJoints> zero;
+            for (auto& matrix : zero)
+                matrix.x = matrix.y = matrix.z = Row{};
+            return zero;
+        }();
+        timeline.c.study = exported.data();
+        timeline.step(*frame);
+        memcpy(matrices, exported.data(), poseBytes);
+        if (length > poseBytes) {
+            const float camera[] = {timeline.camera.target.x,
+                                    timeline.camera.target.y,
+                                    timeline.camera.target.z,
+                                    timeline.camera.yaw,
+                                    timeline.camera.pitch,
+                                    timeline.camera.size,
+                                    timeline.day,
+                                    timeline.c.age};
+            memcpy(static_cast<uint8_t*>(matrices) + poseBytes, camera, cameraBytes);
         }
         return 1;
-    } catch(...) {return 0;}
-}
-
-// One video decoder thread owns these resources while running. The host
-// joins that thread before releasing Direct3D, outside the DLL loader lock.
-static unique_ptr<Engine> scene;
-static ofstream trace;
-extern "C" __declspec(dllexport) void ReleasePack() {
-    victory={};
-    pendingVictory=false;
-    if(scene) {
-        scene->gpu.ctx->ClearState();
-        scene->gpu.ctx->Flush();
-        scene.reset();
+    } catch (...) {
+        return 0;
     }
-    if(trace.is_open())trace.close();
 }
 
-extern "C" __declspec(dllexport) uint32_t* DrawPack(const PackFrame* p,const uint32_t* native,
-    uint32_t width,uint32_t height,uint32_t* outW,uint32_t* outH) {
-    if (!p || p->version!=0x31443343 || p->room<1 || p->room>5 || !native || width!=256 || height!=224) return nullptr;
-    try {
-        static bool offline=opt("M3D_PROBE")!=0, failed=false;
-        static auto file=getenv("M3D_ROOM_CAPTURE");
-        static int start=opt("M3D_FIRST"),end=opt("M3D_LAST",999999),step=max(1,opt("M3D_INTERVAL",1));
-        if(file && p->number>=unsigned(start) && p->number<=unsigned(end) && (p->number-start)%step==0) {
-            if(!trace.is_open())trace.open(file,ios::binary);
-            trace.write((const char*)p,sizeof(PackFrame)).write((const char*)native,width*height*4);
+// The host joins the video decoder thread before ReleasePack, outside the DLL loader lock.
+class Renderer {
+    unique_ptr<FrameComposer> scene;
+    GatoVictory victory;
+    ofstream trace;
+    const bool probe = m3d::Environment::integer("M3D_PROBE") != 0;
+    const filesystem::path recording = m3d::Environment::path(L"M3D_ROOM_CAPTURE");
+    const unsigned first = max(0, m3d::Environment::integer("M3D_FIRST"));
+    const unsigned last = max(0, m3d::Environment::integer("M3D_LAST", 999999));
+    const unsigned interval = max(1, m3d::Environment::integer("M3D_INTERVAL", 1));
+
+    void record(const m3d::VideoFrame& input) {
+        const auto& frame = input.snapshot;
+        if (recording.empty() || frame.number < first || frame.number > last ||
+            (frame.number - first) % interval)
+            return;
+        if (!trace.is_open())
+            trace.open(recording, ios::binary);
+        trace.write(reinterpret_cast<const char*>(&frame), sizeof(frame));
+        trace.write(reinterpret_cast<const char*>(input.native),
+                    input.width * input.height * sizeof(uint32_t));
+    }
+
+  public:
+    ~Renderer() {
+        FilmSession::active().pending = false;
+    }
+    m3d::Output render(const m3d::VideoFrame& input) {
+        record(input);
+        if (probe) {
+            if (auto* log = telemetry())
+                log->state(PartySystem::snapshot(input.snapshot), "ProbeOnly");
+            return {};
         }
-        if(offline || failed) return nullptr;
-        try {
-            if(!scene)scene=make_unique<Engine>();
-            auto pixels=scene->draw(*p,native);
-            auto& s=scene->show;
-            if(victory.update(p->room==5 && s.battle,s.f.fighter[0].hp,s.f.fighter[3].hp,s.first))
-                pendingVictory=true;
-            if(pixels){ *outW=scene->w;*outH=scene->h; }
-            return pixels;
-        } catch(const exception& ex) { failed=true;report(string("Error: ")+ex.what()); }
-    } catch(...) { return nullptr; }
-    return nullptr;
-}
+        if (!scene)
+            scene = make_unique<FrameComposer>();
+        auto pixels = scene->draw(input.snapshot, input.native);
+        const auto& show = scene->show;
+        if (victory.update(pixels && RoomRegistry::get(input.snapshot.room).arena() && show.battle,
+                           show.f.fighter[0].hp, show.f.fighter[3].hp, show.first))
+            FilmSession::active().pending = true;
+        return {pixels, FrameComposer::width, FrameComposer::height};
+    }
+};
+
+M3D_PLUGIN(MemoryReader, Renderer)

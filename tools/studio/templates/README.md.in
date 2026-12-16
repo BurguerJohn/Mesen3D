@@ -1,0 +1,16 @@
+# __PACK_ID__
+
+O pack mantém a imagem do SNES até que a primeira sala tenha um detector
+e um renderizador. O cartucho e os estados de jogo ficam fora do pacote.
+
+1. Coloque estados com nomes simples, como `inicio.mss`, em
+   `work/__PACK_ID__/demos/states/`.
+2. Execute `python -m tools.studio probe-ram --pack __PACK_ID__ --scenes inicio`.
+   Verifique os candidatos em outras cenas e copie os campos da WRAM para
+   a página estendida de `SampleScene`. Ajuste `studio.json` junto com a DLL.
+3. Implemente a cena em `src/renderer.cpp`. Use o SDK em `sdk/include/m3d`.
+   Para modelos, registre as juntas e os bundles em `blender/rig.json`.
+4. Rode `python -m tools.studio build --pack __PACK_ID__` e
+   `python -m tools.studio ab --scene inicio --pack __PACK_ID__`.
+5. Confira o resultado antes de usar `python -m tools.studio promote ID`.
+   Revise os arquivos novos com `git status` e `python -m tools.studio doctor`.

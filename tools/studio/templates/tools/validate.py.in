@@ -1,0 +1,28 @@
+"""Validação portátil dos assets e da interface binária do pack."""
+import ctypes
+import json
+from pathlib import Path
+import sys
+
+ROOT = Path(__file__).resolve().parents[1]
+EXPORTS = ("IdentifyScene", "SampleScene", "ScrollScene", "DrawPack", "ReleasePack")
+
+
+def validate(renderer=None):
+    settings = json.loads((ROOT / "assets/profile.json").read_text(encoding="utf-8"))
+    if settings.get("format") != 1 or settings.get("pack") != "__PACK_ID__":
+        raise ValueError("Perfil de assets incompatível.")
+    dll = Path(renderer).resolve() if renderer else ROOT / "renderer.dll"
+    if not renderer and not dll.exists():
+        dll = ROOT.parents[1] / "player/renderers/__PACK_ID__/renderer.dll"
+    if not dll.is_file():
+        raise ValueError("Compile o renderizador primeiro.")
+    plugin = ctypes.CDLL(str(dll), winmode=0x1100)
+    for name in EXPORTS:
+        if not hasattr(plugin, name):
+            raise ValueError(f"Função ausente na DLL: {name}")
+
+
+if __name__ == "__main__":
+    validate(sys.argv[1] if len(sys.argv) > 1 else None)
+    print("OK · __PACK_ID__")

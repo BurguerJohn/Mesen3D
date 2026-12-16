@@ -1,0 +1,19 @@
+"""Isola o último PackFrame para abrir uma cena de referência."""
+from pathlib import Path
+import struct
+
+
+def export():
+    source = Path("input.frames")
+    if not source.stat().st_size or source.stat().st_size % 17176:
+        raise ValueError("Sequência de quadros truncada.")
+    with source.open("rb") as stream:
+        stream.seek(-17176, 2)
+        frame = stream.read()
+    if struct.unpack_from("<I", frame)[0] != 0x31443343:
+        raise ValueError("PackFrame inválido.")
+    Path("scene.bin").write_bytes(frame)
+
+
+if __name__ == "__main__":
+    export()

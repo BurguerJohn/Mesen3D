@@ -42,7 +42,7 @@ float4 festivalLight(int2 ip,float4 base,float4 dn,float3 p,float3 pigment,uint 
         // Gather from the free space adjacent to the surface. This field
         // contains sky occlusion only. It is independent of the camera,
         // including the scenery just behind a character or outside the shot.
-        float3 grid=(p+2.15*n+float3(0,0,1.31)-joint[162].xyz)*joint[163].xyz;
+        float3 grid=(p+2.15*n+float3(0,0,1.31)-aoOrigin.xyz)*aoScale.xyz;
         float cover=skyDeficit.SampleLevel(bilinear,grid,0);
         float cavity=saturate((cover-.043)*1.63);
         ao=pow(abs(ao),1.18)*(1-.67*cavity);
@@ -94,7 +94,7 @@ float4 festivalLight(int2 ip,float4 base,float4 dn,float3 p,float3 pigment,uint 
             color=pigment*(1.12+.38*ripple);
             color+=float3(.64,.88,1)*smoothstep(.81,1,ripple)*smoothstep(.37,.69,noise(p.xy*.19-t*.13));
             color+=float3(.06,.16,.19)*rim;
-            if(room==3){
+            if(effect(CT_FOUNTAIN)){
                 float2 v=p.xy-float2(0,128./.65);
                 float r=length(v);
                 float bowl=p.z<10?4.25:(p.z<27?21.72:31.52);

@@ -589,7 +589,7 @@ bool SnesPpu::ProcessEndOfScanline(uint16_t& hClock)
 					}
 
 					//If we're not skipping this frame, reset the high resolution/interlace flags
-					_useHighResOutput = _hd.room != 0 || IsDoubleWidth() || _state.ScreenInterlace;
+					_useHighResOutput = _hd.legacy.room != 0 || IsDoubleWidth() || _state.ScreenInterlace;
 					_interlacedFrame = _state.ScreenInterlace;
 				}
 			}
@@ -620,7 +620,7 @@ bool SnesPpu::ProcessEndOfScanline(uint16_t& hClock)
 				}
 			}
 
-			if(!_hd.pack.empty()) _hd.row = _hd.next;
+			if(_hd.legacy.enabled()) _hd.legacy.row = _hd.legacy.next;
 			memcpy(_spritePalette, _spritePaletteCopy, sizeof(_spritePalette));
 			memcpy(_spriteColors, _spriteColorsCopy, sizeof(_spriteColors));
 			memcpy(_spriteOamIndex, _spriteOamIndexCopy, sizeof(_spriteOamIndex));
@@ -670,6 +670,13 @@ bool SnesPpu::ProcessEndOfScanline(uint16_t& hClock)
                     bg.write((char*)_vram,65536).write((char*)_cgram,512);
                 }
             }
+            if(!_skipRender && _hd.wram && _hd.captures(_frameCount)) {
+                _hd.wram->snapshot(_frameCount,_memoryManager->DebugGetWorkRam(),_oamRam,_state.OamMode);
+            }
+            // Unmapped frames never reach DrawPack. Only a development
+            // observer sees this read-only sample, at the real VBlank number.
+            if(_hd.observeUnmapped && !_skipRender)
+                _hd.sampleScene(_frameCount,_memoryManager->DebugGetWorkRam());
             if(!_skipRender) _hd.capture(_frameCount,_state.OamMode,_state.OamBaseAddress,_state.OamAddressOffset,_oamRam,_cgram,_vram,_currentBuffer,_useHighResOutput);
 			SendFrame();
 
@@ -689,6 +696,7 @@ bool SnesPpu::ProcessEndOfScanline(uint16_t& hClock)
 			_emu->ProcessEvent(EventType::StartFrame);
 
 			_skipRender =
+				!_hd.trace.is_open() && !_hd.frames.is_open() &&
 				!_settings->GetSnesConfig().DisableFrameSkipping &&
 				(!_interlacedFrame || (_frameCount & 0x02)) &&
 				!_emu->GetRewindManager()->IsRewinding() &&
@@ -825,7 +833,7 @@ void SnesPpu::FetchSpriteData()
 {
 	//From H=272 to 339, fetch a single word of CHR data on every cycle (for up to 34 sprites)
 	if(_fetchSpriteStart == 0) {
-		if(!_hd.pack.empty()) _hd.next = {};
+		if(_hd.legacy.enabled()) _hd.legacy.next = {};
 		memset(_spritePriorityCopy, 0xFF, sizeof(_spritePriorityCopy));
 		memset(_spriteOamIndexCopy, 0xFF, sizeof(_spriteOamIndexCopy));
 
@@ -917,7 +925,7 @@ void SnesPpu::FetchSpriteAttributes(uint16_t oamAddress)
 	}
 
 	bool verticalMirror = (flags & 0x80) != 0;
-	_hd.flipY = verticalMirror;
+	_hd.legacy.flipY = verticalMirror;
 	if(verticalMirror) {
 		int pos;
 		if(yGap < _currentSprite.Width) {
@@ -942,20 +950,9 @@ void SnesPpu::FetchSpriteAttributes(uint16_t oamAddress)
 	uint8_t columnOffset = _currentSprite.HorizontalMirror ? _currentSprite.ColumnOffset : (columnCount - _currentSprite.ColumnOffset - 1);
 	uint8_t tileIndex = (row << 4) | ((tileColumn + columnOffset) & 0x0F);
 	uint16_t tileStart = (_state.OamBaseAddress + (tileIndex << 4) + (useSecondTable ? _state.OamAddressOffset : 0));
-	// Identify the entire 16x16 object. Shared sparse 8x8 cells alone
-    // are ambiguous. Fetch in source order, before horizontal/vertical flip.
-    _hd.currentArt = nullptr;
-    if(_hd.room && _currentSprite.Width == 16 && _currentSprite.Height == 16) {
-        PackGraphics::Tile key;
+    if(_hd.legacy.enabled()) {
         const int base = _state.OamBaseAddress + (useSecondTable ? _state.OamAddressOffset : 0);
-        for(int quadrant=0; quadrant<4; quadrant++) {
-            int index = (((tileRow+(quadrant>>1))&15)<<4) | ((tileColumn+(quadrant&1))&15);
-            memcpy(key.data()+quadrant*32, _vram+((base+index*16)&0x7FFF), 32);
-        }
-        auto match = _hd.pack.find(key);
-        if(match != _hd.pack.end()) {
-            _hd.currentArt = match->second.data() + ((rowOffset&1)*2 + (columnOffset&1))*256;
-        }
+        _hd.legacy.fetch(_vram,base,_currentSprite.Width,_currentSprite.Height,tileRow,tileColumn,rowOffset,columnOffset);
     }
     _currentSprite.FetchAddress = (tileStart + yOffset) & 0x7FFF;
 
@@ -980,8 +977,6 @@ void SnesPpu::FetchSpriteTile(bool secondCycle)
 		_currentSprite.FetchAddress = (_currentSprite.FetchAddress + 8) & 0x7FFF;
 	} else {
 		int16_t xPos = _currentSprite.DrawX;
-        const auto art = _hd.currentArt;
-        if(art) _hd.next.changed = true;
         for(int x = 0; x < 8; x++) {
 			if(xPos + x < 0 || xPos + x > 255) {
 				continue;
@@ -990,18 +985,9 @@ void SnesPpu::FetchSpriteTile(bool secondCycle)
 			uint8_t xOffset = _currentSprite.HorizontalMirror ? ((7 - x) & 0x07) : x;
 			uint8_t color = GetTilePixelColor<4>(_currentSprite.ChrData, 7 - xOffset);
 
-			if(!_hd.pack.empty()) {
-                // Same fetch order and limits as OBJ. Transparent texels expose
-                // the previously fetched object, including ordinary 1x objects.
-                int y = (_currentSprite.FetchAddress & 7) * 2;
-                for(int q=0; q<4; q++) {
-                    int u = xOffset * 2 + ((q & 1) ^ int(_currentSprite.HorizontalMirror));
-                    int v = y + ((q >> 1) ^ int(_hd.flipY));
-                    uint8_t c = art ? art[v*16+u] : color;
-                    if(c) _hd.next.pixels[xPos+x][q] = {
-                        (uint8_t)(128 + (_currentSprite.Palette << 4) + c), _currentSprite.Priority
-                    };
-                }
+            if(_hd.legacy.enabled()) {
+                _hd.legacy.sample(xPos+x,xOffset,_currentSprite.FetchAddress,_currentSprite.HorizontalMirror,
+                    _currentSprite.Palette,_currentSprite.Priority,color);
             }
             if(color != 0) {
                 _spriteColorsCopy[xPos + x] = color;
@@ -1117,16 +1103,19 @@ void SnesPpu::RenderScanline()
 	//Render the scanline
 	if(!_skipRender && _drawStartX <= 255 && hPos > 22 && _scanline > 0) {
 		_drawEndX = std::min(hPos - 22, 255);
+        if(_scanline == 112 && _hd.wram) {
+            _hd.wram->scroll(_state.Layers[0].HScroll,_state.Layers[0].VScroll);
+        }
 		if(_hd.sceneId && _scanline <= 224) {
 			// Dialogs and menus switch tilemaps and display layers by HDMA.
 			bool map = _state.BgMode==1 && (_state.MainScreenLayers & 3)==3 &&
-				_state.Layers[0].TilemapAddress==0x6000 && _state.Layers[1].TilemapAddress==0x6800;
+				LegacyPixel2x::matchesMap(_state.Layers[0].TilemapAddress,_state.Layers[1].TilemapAddress);
 			_hd.lines[_scanline-1] = _state.ForcedBlank ? 0 : (map ? _state.ScreenBrightness : 16);
 			if(_hd.extended && map && !_state.ForcedBlank && _scanline<=112) {
 				if(packHooks.scroll) packHooks.scroll(_hd.sample,_state.Layers[0].HScroll,_state.Layers[0].VScroll);
 			}
 		}
-		_hd.compose = false;
+		_hd.legacy.compose = false;
 		bool captureNoObj = _voxelCapture.IsEnabled();
 		_voxelAuthoringScanlineEnabled =
 			_voxelCapture.IsAuthoringEnabled() ||
@@ -1140,7 +1129,7 @@ void SnesPpu::RenderScanline()
 			(_state.MosaicEnabled == 0 ||
 				_state.MosaicSize <= 1);
 		if(_drawStartX == 0) {
-			_voxelNoObjScanlineValid = (captureNoObj || (_hd.room && (_hd.row.changed || !_hd.decor.empty()))) && !hiResMode && !_state.ScreenInterlace;
+			_voxelNoObjScanlineValid = (captureNoObj || (_hd.legacy.needsComposite())) && !hiResMode && !_state.ScreenInterlace;
 			_voxelFullBgScanlineValid = fullBgSupported;
 		} else if(hiResMode || _state.ScreenInterlace) {
 			_voxelNoObjScanlineValid = false;
@@ -1206,7 +1195,7 @@ void SnesPpu::RenderScanline()
 				(_drawEndX - _drawStartX + 1) * sizeof(uint16_t)
 			);
 		}
-		if(_hd.compose) DrawPackGraphics();
+		if(_hd.legacy.compose) DrawLegacyPixel2x();
 		ApplyColorMath();
 		ApplyBrightness<true>();
 		if(_voxelNoObjScanlineValid) {
@@ -1214,7 +1203,7 @@ void SnesPpu::RenderScanline()
 			ApplyBrightness(_voxelObjPresentationBuffer);
 			ApplyBrightness(_voxelBgPresentationBuffer);
 		}
-		if(!_hd.compose) ApplyHiResMode();
+		if(!_hd.legacy.compose) ApplyHiResMode();
 
 		_drawStartX = _drawEndX + 1;
 	}
@@ -1257,9 +1246,9 @@ void SnesPpu::RenderBgColor()
 
 void SnesPpu::RenderSprites(const uint8_t priority[4])
 {
-	if(_hd.room && (_hd.row.changed || !_hd.decor.empty()) && _voxelNoObjScanlineValid && _useHighResOutput && _state.BgMode == 1) {
-        _hd.compose = true;
-        memcpy(_hd.ranks, priority, 4);
+	if(_hd.legacy.needsComposite() && _voxelNoObjScanlineValid && _useHighResOutput && _state.BgMode == 1) {
+        _hd.legacy.compose = true;
+        memcpy(_hd.legacy.ranks, priority, 4);
     }
     if(!IsRenderRequired(SnesPpu::SpriteLayerIndex)) {
 		return;
@@ -2006,7 +1995,10 @@ void SnesPpu::SendFrame()
 		memcpy(snap.lines,_hd.lines,sizeof(snap.lines));
 		memcpy(snap.oam,_oamRam,sizeof(snap.oam));
 		PackGraphics::copyObjTiles(snap.tiles,_vram,_state.OamBaseAddress);
-		if(!_hd.extended) PackGraphics::copyObjTiles(snap.tiles+8192,_vram,_state.OamBaseAddress+_state.OamAddressOffset);
+		if(!_hd.extended) {
+			PackGraphics::copyObjTiles(snap.tiles+8192,_vram,_state.OamBaseAddress+_state.OamAddressOffset);
+			_hd.sample.copyTail(snap);
+		}
 		frame.Data=&snap;
 	}
 	_emu->GetVideoDecoder()->UpdateFrame(frame, isRewinding, isRewinding);
@@ -3097,58 +3089,4 @@ void SetPackDrawingEnabled(bool enabled)
 	packDrawing.store(enabled, std::memory_order_relaxed);
 }
 
-void SnesPpu::DrawPackGraphics()
-{
-    const int line = _overscanFrame ? _scanline - 1 : _scanline + 6;
-    auto* output = _currentBuffer + line * 1024;
-    const auto windows = [&](int layer) {
-        return (uint8_t)(_state.Window[0].ActiveLayers[layer] + _state.Window[1].ActiveLayers[layer]);
-    };
-    const uint8_t mainMask = _state.WindowMaskMain[SpriteLayerIndex] ? windows(SpriteLayerIndex) : 0;
-    const uint8_t subMask = _state.WindowMaskSub[SpriteLayerIndex] ? windows(SpriteLayerIndex) : 0;
-    const bool mainObj = (_state.MainScreenLayers & _configVisibleLayers & 16) != 0;
-    const bool subObj = (_state.SubScreenLayers & _configVisibleLayers & 16) != 0;
-    uint8_t flags[256], subPriority[256];
-    for(int x=_drawStartX; x<=_drawEndX; x++) {
-        bool showMain = mainObj && !ProcessMaskWindow<SpriteLayerIndex>(mainMask,x);
-        bool showSub = subObj && !ProcessMaskWindow<SpriteLayerIndex>(subMask,x);
-        bool inside = ProcessMaskWindow<ColorWindowIndex>(windows(ColorWindowIndex),x);
-        for(int q=0; q<4; q++) {
-            const auto sample = _hd.row.pixels[x][q];
-            uint16_t main = _voxelMainScreenBuffer[x], sub = _voxelSubScreenBuffer[x];
-            flags[x] = _voxelMainScreenFlags[x];
-            // Only decorate the winning opaque BG pixel. The text layer,
-            // windows, transparent edges and native sub-screen remain intact.
-            int layer = _voxelMainBgLayer[x];
-            if(layer < 2 && !_hd.decor.empty()) {
-                const auto& cfg = _state.Layers[layer];
-                if(cfg.TilemapAddress == 0x6000+layer*2048 && cfg.ChrAddress == 4096 &&
-                   !cfg.LargeTiles && !cfg.HScroll && !cfg.VScroll && !(_state.MosaicEnabled & (1<<layer))) {
-                    int slot = layer*1024 + (_scanline/8)*32 + x/8;
-                    const auto* tile = _hd.visible[slot];
-                    if(tile) {
-                        int uv = ((_scanline&7)*2+(q>>1))*16 + (x&7)*2+(q&1);
-                        uint8_t ink=tile->ink[uv];
-                        if(ink) main=_cgram[((tile->attr>>10)&7)*16+ink];
-                    }
-                }
-            }
-            subPriority[x] = _voxelSubScreenPriority[x];
-            if(sample.color) {
-                const uint8_t rank = _hd.ranks[sample.priority];
-                if(showMain && (flags[x]&15)<rank) {
-                    main = _cgram[sample.color];
-                    flags[x] = rank | (((_state.ColorMathEnabled & 16) && sample.color >= 192) ? PixelFlags::AllowColorMath : 0);
-                }
-                if(showSub && subPriority[x]<rank) {
-                    sub = _cgram[sample.color];
-                    subPriority[x] = rank;
-                }
-            }
-            ApplyColorMathToPixel(main,sub,x,inside,flags,subPriority);
-            const int b = _state.ScreenBrightness;
-            if(b!=15) main = (uint16_t)(((main&31)*b/15) | ((((main>>5)&31)*b/15)<<5) | ((((main>>10)&31)*b/15)<<10));
-            output[(q>>1)*512 + x*2 + (q&1)] = main;
-        }
-    }
-}
+#include "LegacyPixel2x.inl"

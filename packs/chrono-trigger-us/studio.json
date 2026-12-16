@@ -1,0 +1,94 @@
+{
+  "ab_settle_ms": 400,
+  "build_compiles_shaders": true,
+  "scenes": {
+    "bedroom": "Quarto",
+    "living-room": "Sala",
+    "kitchen": "Cozinha",
+    "square": "Praça",
+    "gato": "Arena",
+    "battle": "Batalha",
+    "awakening": "Despertar",
+    "fair": "Feira",
+    "tour": "Percurso"
+  },
+  "rooms": [
+    {
+      "id": 1, "map": 2, "mesh": "bedroom", "hero_slot": 1, "interior": "Bedroom",
+      "effects": ["wide_window"], "sun": [-0.42, -0.38, 1],
+      "camera": [120, 121, -7, 40.54, 256, 282],
+      "lamps": [[136, 81, 37, 1650], [103.83, 82, 25, 223], [179, 87, 27, 64], [97, 169, 7, 65]],
+      "clock": [103.77, 76, 45.24],
+      "signature": ["0610", "0611", "0f8a", "0fba", "0fbb", "0f85", "0fa2", "15a4"]
+    },
+    {
+      "id": 2, "map": 1, "mesh": "living-room", "hero_slot": 2, "interior": "Kitchen",
+      "effects": [], "sun": [-0.42, -0.38, 1],
+      "camera": [128, 108, 6, 40.54, 260, 310],
+      "lamps": [[103, 66, 33, 910], [201, 71, 33, 410], [143, 134, 26, 100], [67, 137, 21, 65]],
+      "clock": [151.58, 125, 34.5],
+      "signature": ["0ebd", "0ebe", "0d66", "15b0", "15b1", "46b9", "5e73", "1584"]
+    },
+    {
+      "id": 3, "map": 5, "mesh": "square", "ao": "square", "hero_slot": 1, "terrain": "Plaza",
+      "effects": ["outdoor", "festival", "fountain"], "sun": [-0.27, -0.79, 1],
+      "camera": [128, 112, -8.4, 32.45, 217, 265],
+      "visitors": "visitors3.bin", "motion": "motion3.bin"
+    },
+    {
+      "id": 4, "map": 439, "mesh": "bell", "ao": "bell", "hero_slot": 1, "terrain": "Bell",
+      "effects": ["outdoor", "festival"], "sun": [-0.27, -0.79, 1],
+      "camera": [128, 112, -5.4, 32.61, 224, 265],
+      "visitors": "visitors4.bin", "motion": "motion4.bin"
+    },
+    {
+      "id": 5, "map": 6, "mesh": "arena", "ao": "arena", "hero_slot": 1, "encounter": "Gato",
+      "effects": ["outdoor", "spotlight"], "sun": [-0.27, -0.79, 1],
+      "camera": [128, 112, -12, 32.1, 217, 198]
+    }
+  ],
+  "pose_catalog": {
+    "pose": "Pose",
+    "action": "Animação",
+    "room": "Mapa",
+    "palette": 5,
+    "tiles": [8, 14],
+    "projection": true,
+    "known": [
+      [0, 0],
+      [11, 12],
+      [20, 22],
+      [24, 29],
+      [32, 32],
+      [38, 38],
+      [40, 40],
+      [45, 74],
+      [79, 94]
+    ]
+  },
+  "page": {
+    "signature": "46495231",
+    "rooms": [3, 4, 5],
+    "fields": {
+      "Mapa": [8, "H"],
+      "Animação": [308, "B"],
+      "Pose": [311, "B"],
+      "Fase": [309, "B"],
+      "Formação": [312, "B"],
+      "HP herói": [260, "H"],
+      "HP oponente": [296, "H"],
+      "Câmera X": [4, "h"],
+      "Câmera Y": [6, "h"]
+    }
+  },
+  "blender": {
+    "house": {
+      "label": "Casa", "script": "models/build_house.py", "args": ["export"],
+      "model_assets": ["actors.mesh", "bedroom.mesh", "living-room.mesh"]
+    },
+    "fair": {
+      "label": "Praça e arena", "script": "fair/build_fair.py", "args": ["square", "bell", "arena", "actors"],
+      "model_assets": ["crono.mesh", "gato.mesh", "square.mesh", "bell.mesh", "arena.mesh"]
+    }
+  }
+}

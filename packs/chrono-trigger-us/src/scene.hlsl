@@ -1,11 +1,20 @@
 // Orthographic diorama. All shading and occlusion use the current 3D pose.
+#include "room_effects.h"
 cbuffer World : register(b0) {
     float4 rightV,upV,eyeV,lightU,lightV,sun;
-    float span,age,room,day;
+    float span,age; uint effects; float day;
     float width,height,ss,shadowSize;
     float4 lamps[4];
-    float4 joint[480];
+    float4 aoOrigin, aoScale;
+    float4 contacts[7];
+    float quilt;
 };
+cbuffer Instance : register(b1) {
+    uint jointBase;
+};
+struct JointMatrix { float4 x, y, z; };
+StructuredBuffer<JointMatrix> palette : register(t6);
+bool effect(uint flag) { return (effects & flag) != 0; }
 Texture2D<float4> baseMap:register(t0);
 Texture2D<float4> normalMap:register(t1);
 Texture2D<float> shadowMap:register(t2);
@@ -29,21 +38,22 @@ struct Varying {
     float4 col:COLOR0;
 };
 float3 mulJ(uint k,float4 p) {
-    return float3(dot(joint[3*k],p),dot(joint[3*k+1],p),dot(joint[3*k+2],p));
+    JointMatrix bone=palette[jointBase+k];
+    return float3(dot(bone.x,p),dot(bone.y,p),dot(bone.z,p));
 }
 float3 sunSpace(float3 p) {
-    if(room>=3)p-=lamps[3].xyz;
+    if(effect(CT_OUTDOOR))p-=lamps[3].xyz;
     return float3(dot(lightU.xyz,p)*2,dot(lightV.xyz,p)*2,-dot(sun.xyz,p))/sun.w+float3(0,0,.5);
 }
 float bulge(float2 p) {
     float2 d=(p-float2(40,-8.1))/float2(10.4,19.);
-    return joint[153].w*6.92*exp(-dot(d,d))*(1-smoothstep(12.,16.,abs(p.x-40)));
+    return quilt*6.92*exp(-dot(d,d))*(1-smoothstep(12.,16.,abs(p.x-40)));
 }
 float3 shape(Vertex a) {
-    if(room<3&&a.id==51) return a.p+float3(0,0,bulge(a.p.xy));
+    if(!effect(CT_OUTDOOR)&&a.id==51) return a.p+float3(0,0,bulge(a.p.xy));
     float3 p=mulJ(a.id&255,float4(a.p,1));
     if(a.id>255)p=lerp(p,mulJ(a.id>>8,float4(a.p,1)),a.uv.z);
-    if(room>=3&&a.id==0){
+    if(effect(CT_OUTDOOR)&&a.id==0){
         uint k=(uint)round(a.col.a*255);
         if(k==17||k==22) {
             float front=dot(a.uv,eyeV.xyz)-eyeV.w;
@@ -54,14 +64,14 @@ float3 shape(Vertex a) {
         }else if(k==8){
             float breeze=sin(dot(p.xy,float2(.43,.23))+age*3.7);
             p.x+=smoothstep(.064,1.59,p.z)*breeze*.17;
-        }else if(k==19&&room==3){
+        }else if(k==19&&effect(CT_FOUNTAIN)){
             float2 d=p.xy-float2(0,128./.65);
             float spout=smoothstep(39,46,p.z);
             p.xy+=spout*float2(.41*sin(age*4.2),.32*cos(age*3.72));
             p.z+=spout*(.86*sin(age*5.3)+.32*sin(age*8.1+d.x));
             float spray=smoothstep(4.2,5.4,p.z)*(1-smoothstep(6.7,10.,p.z));
             p.xy+=spray*.32*sin(age*7.6+d*2.16);
-        }else if(k==20 && room<5 && a.uv.z==1){
+        }else if(k==20 && effect(CT_FESTIVAL) && a.uv.z==1){
             float d=abs(p.x-a.uv.x);
             float wave=age*6.2-.47*d+.024*a.uv.y+.17*a.uv.x;
             float flutter=saturate(d/16.)*(1+.28*sin(2.4*age+p.y*.036));
@@ -71,7 +81,7 @@ float3 shape(Vertex a) {
         }else if(k==20){
             p.x+=.53*sin(age*3.7+p.z*.07+p.x*.33);
             p.y+=.94*sin(age*4+p.x*.44+p.z*.071);
-        }else if(k==21&&room<5){
+        }else if(k==21&&effect(CT_FESTIVAL)){
             float wave=age*2.27+a.uv.x*.04+a.uv.y*.033;
             float tether=smoothstep(0,31,p.z-a.uv.z);
             p.x+=tether*(2.48*sin(wave)+1.18*cos(wave*1.62));
@@ -93,7 +103,7 @@ Varying SceneVS(Vertex a) {
     float3 n=mulJ(a.id&255,float4(a.n,0));
     if(a.id>255)n=lerp(n,mulJ(a.id>>8,float4(a.n,0)),a.uv.z);
     n=normalize(n);
-    if(room<3&&a.id==51){
+    if(!effect(CT_OUTDOOR)&&a.id==51){
         float2 k=float2(.17,0);
         float2 grad=float2(bulge(p.xy+k)-bulge(p.xy-k),bulge(p.xy+k.yx)-bulge(p.xy-k.yx))/.34;
         n=normalize(n-float3(n.z*grad,0));
@@ -106,7 +116,7 @@ Varying SceneVS(Vertex a) {
     o.col=a.col;
     if((a.id>0&&a.id<47)||(a.id>=59&&a.id<148)||a.id>255)o.col.a+=32./255.;
     uint j=a.id&255;
-    if((j>=1&&j<=16)||(room>=3&&(j==17||j==18))||(j>=59&&j<=61))o.col.a+=64./255.;
+    if((j>=1&&j<=16)||(effect(CT_OUTDOOR)&&(j==17||j==18))||(j>=59&&j<=61))o.col.a+=64./255.;
     return o;
 }
 float hash(float2 x) {
@@ -154,7 +164,7 @@ float4 VeilPS(Varying a):SV_Target {
     uint layer=(uint)round(baseMap.Load(px).a*255);
     uint actor=(uint)round(a.col.a*255);
     if((layer&32)!=0||dot(obstacle.xyz,obstacle.xyz)<.4)return 0;
-    if(room<3&&(actor&64)!=0 && joint[153].w>.016)return 0;
+    if(!effect(CT_OUTDOOR)&&(actor&64)!=0 && quilt>.016)return 0;
     float separation=obstacle.w-a.normal.w;
     float weight=smoothstep(5.,18.,separation)*((actor&64)!=0?.78:.53);
     float3 n=normalize(a.normal.xyz);
@@ -200,7 +210,7 @@ float shadow(float3 p,float3 n,float angle) {
     return s/20;
 }
 float footShade(float3 p,int k,float2 rad,float dz) {
-    float3 d=p-mulJ(k,float4(0,0,0,1));
+    float3 d=p-contacts[k].xyz;
     float2 u=d.xy/rad;
     return exp2(-1.18*dot(u,u)-dz*abs(d.z));
 }
@@ -208,13 +218,13 @@ float outdoorContact(float3 p,float3 n){
     {
         // Both toe contacts are skinned. The broader lobe follows the
         // center of mass and survives the small jumps at the end of a step.
-        float a=.43*footShade(p,56,float2(10.7,9.3),.24);
-        a+=.52*footShade(p,50,float2(3.26,3.91),.87);
-        a+=.52*footShade(p,51,float2(3.26,3.91),.87);
-        if(room==5){
-            a+=.46*footShade(p,57,float2(19.6,15.1),.19);
-            a+=.54*footShade(p,52,float2(6.93,8.75),.61);
-            a+=.54*footShade(p,53,float2(6.93,8.75),.61);
+        float a=.43*footShade(p,0,float2(10.7,9.3),.24);
+        a+=.52*footShade(p,3,float2(3.26,3.91),.87);
+        a+=.52*footShade(p,4,float2(3.26,3.91),.87);
+        if(effect(CT_SPOTLIGHT)){
+            a+=.46*footShade(p,1,float2(19.6,15.1),.19);
+            a+=.54*footShade(p,5,float2(6.93,8.75),.61);
+            a+=.54*footShade(p,6,float2(6.93,8.75),.61);
         }
         return 1-min(.84,a)*smoothstep(.2,.86,n.z);
     }
@@ -223,7 +233,7 @@ float groundShadow(float3 p,float3 n){
     // A contact penumbra under each animated actor, including the steps.
     float sum=0;
     [unroll]for(int i=0;i<3;i++){
-        float3 d=p-mulJ(56+i,float4(0,0,0,1));
+        float3 d=p-contacts[i].xyz;
         float2 r=(d.xy-float2(.53,.46))*(i==2?float2(.20,.165):float2(.147,.196));
         sum+=exp2(-1.65*dot(r,r)-.45*abs(d.z));
     }
@@ -233,7 +243,7 @@ float shafts(float3 p, float3 V) {
     // The bright window projects a lightly diffused trapezoid into the room.
     float3 lamp=lamps[0].xyz;
     float nearWindow=saturate((lamp.y-p.y+24)*.04)*saturate(1.1-(lamp.y-p.y)*.008);
-    float extent=room==1?21:10.5;
+    float extent=effect(CT_WIDE_WINDOW)?21:10.5;
     float light=0;
     [unroll]for(int i=0;i<7;i++){
         float3 at=p+V*(4+7.8*i);
@@ -248,8 +258,8 @@ float shafts(float3 p, float3 V) {
 float pane(float3 p) {
     float delta=lamps[0].y-p.y;
     float2 glass=float2(p.x+delta*.515,p.z+delta*.46)-lamps[0].xz;
-    float2 size=room==1?float2(17,17):float2(7.6,14);
-    size+=max(0,delta)*(room==1?float2(.152,.068):float2(.062,.054));
+    float2 size=effect(CT_WIDE_WINDOW)?float2(17,17):float2(7.6,14);
+    size+=max(0,delta)*(effect(CT_WIDE_WINDOW)?float2(.152,.068):float2(.062,.054));
     float sm=max(.29,delta*.041);
     float2 window=1-smoothstep(size-sm,size+sm,abs(glass));
     float bar=smoothstep(.41,1.4+sm,abs(glass.x))*smoothstep(.38,.9+sm,abs(abs(glass.y)-size.y*.33));
@@ -316,10 +326,10 @@ float4 LightPS(Screen a):SV_Target {
     float3 V=eyeV.xyz;
     float ang=6.28318*frac(52.982*frac(dot(a.pos.xy,float2(.06711056,.00583715))));
     float ao=occ(ip,p,n,ang);
-    float contact=room>=3?outdoorContact(p,n):groundShadow(p,n);
+    float contact=effect(CT_OUTDOOR)?outdoorContact(p,n):groundShadow(p,n);
     float ndl=dot(n,sun.xyz);
     float visibility=shadow(p,n,ang);
-    if(room>=3)return festivalLight(ip,base,dn,p,pigment,raw,linework,ao,visibility,contact);
+    if(effect(CT_OUTDOOR))return festivalLight(ip,base,dn,p,pigment,raw,linework,ao,visibility,contact);
     float sky=.5+.5*n.z;
     float3 ambient=lerp(float3(.32,.19,.18),float3(.44,.57,.84),sky);
     ambient+=max(0,dot(n,normalize(float3(.83,-.3,.31))))*float3(.29,.28,.30);
@@ -419,11 +429,11 @@ float4 FilmPS(Screen a):SV_Target {
     // A shallow and deliberately wide focus range, measured on the same
     // 3D camera axis as the G-buffer. Both combatants stay in focus as
     // they move. Dialogue, markers, gauges and FX are composited later.
-    [branch] if(room>=3 && lightU.w>0) {
+    [branch] if(effect(CT_OUTDOOR) && lightU.w>0) {
         int2 pix=int2(uv*float2(width,height));
         float depth=normalMap.Load(int3(pix,0)).w;
         float hero=dot(eyeV.xyz,lamps[1].xyz+float3(0,0,21));
-        float boss=room==5?dot(eyeV.xyz,lamps[0].xyz+float3(0,0,30)):hero;
+        float boss=effect(CT_SPOTLIGHT)?dot(eyeV.xyz,lamps[0].xyz+float3(0,0,30)):hero;
         float far=max(0,min(hero,boss)-depth-16.4);
         float near=max(0,depth-max(hero,boss)-18.7);
         float coc=max(smoothstep(0,122,far),.79*smoothstep(0,111,near));
@@ -478,4 +488,15 @@ float4 FilmPS(Screen a):SV_Target {
     result*=1.04-.245*v;
     result+=(.035*grain+.033*wash+.031*fiber)*(.46+dot(result,lum)*.61)*(1-.23*blur);
     return float4(result,1);
+}
+
+// Compiled into the dev views only. The player's film pass is untouched.
+float4 NormalsPS(Screen a):SV_Target {
+    float3 n=normalMap.Load(int3(a.uv*float2(width,height),0)).xyz;
+    return float4(dot(n,n)<.4 ? float3(.04,.065,.10) : n*.5+.5,1);
+}
+float4 DepthPS(Screen a):SV_Target {
+    float4 sample=normalMap.Load(int3(a.uv*float2(width,height),0));
+    float depth=dot(sample.xyz,sample.xyz)<.4 ? 0 : saturate(.5+(sample.w-eyeV.w)/600);
+    return float4(depth.xxx,1);
 }

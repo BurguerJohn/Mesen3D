@@ -180,6 +180,10 @@ def save_meshes(filename,items,outdir=OUT,rest=None):
         file.write(struct.pack('<4sII',b'MSH3',offset,total))
         np.vstack(vs).astype('<f').tofile(file)
         np.concatenate(inds).astype('<I').tofile(file)
+    if outdir == OUT and (PACK/'blender/models_src').is_dir():
+        sys.path.insert(0, str(PACK.parents[1]))
+        from sdk.blender.build_sources import apply
+        apply(PACK, {filename+'.mesh'})
     say(filename,len(items),'meshes',offset,'vertices',total//3,'triangles')
 def setup_view(sc):
     if bpy.context.window:bpy.context.window.scene=sc

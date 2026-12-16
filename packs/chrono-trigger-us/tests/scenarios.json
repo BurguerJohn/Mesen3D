@@ -1,0 +1,115 @@
+{
+  "format": 1,
+  "scenarios": [
+    {
+      "id": "quarto",
+      "title": "Andar no quarto e virar em direção à escada",
+      "scene": "bedroom",
+      "frames": 96,
+      "step": 24,
+      "inputs": "down:29,left:25,down",
+      "rooms": [
+        1
+      ],
+      "min_travel": 35,
+      "min_3d_ratio": 0.989,
+      "max_brief_gaps": 0,
+      "max_brief_turns": 0,
+      "max_median_ms": 16.67,
+      "allowed_fallbacks": {}
+    },
+    {
+      "id": "escada",
+      "title": "Subir da sala para o quarto",
+      "scene": "living-room",
+      "frames": 154,
+      "step": 22,
+      "inputs": "left:42,down:34,right:32,-",
+      "rooms": [
+        2,
+        1
+      ],
+      "min_travel": 25,
+      "min_3d_ratio": 0.74,
+      "max_brief_gaps": 0,
+      "max_brief_turns": 0,
+      "max_median_ms": 16.67,
+      "allowed_fallbacks": {
+        "ScreenDark": 40
+      }
+    },
+    {
+      "id": "praca",
+      "title": "Correr pela Praça de Leene até o sino",
+      "scene": "square",
+      "frames": 420,
+      "step": 42,
+      "inputs": "-:20,up+b:93,right+b:27,up+b:43,left+b:31,up+b:109,-",
+      "rooms": [
+        3,
+        4
+      ],
+      "min_travel": 110,
+      "min_3d_ratio": 0.89,
+      "max_brief_gaps": 0,
+      "max_brief_turns": 0,
+      "max_median_ms": 16.67,
+      "allowed_fallbacks": {
+        "ScreenDark": 45
+      }
+    },
+    {
+      "id": "entrada",
+      "title": "Falar com o Gato e entrar na formação de combate",
+      "scene": "gato",
+      "frames": 490,
+      "step": 49,
+      "inputs": "a:5,-:5",
+      "repeat": 49,
+      "rooms": [
+        5
+      ],
+      "expect_fields": {
+        "Formação": [
+          0,
+          2
+        ],
+        "HP oponente": [
+          76
+        ]
+      },
+      "min_3d_ratio": 1,
+      "max_brief_gaps": 0,
+      "max_brief_turns": 0,
+      "max_median_ms": 16.67,
+      "allowed_fallbacks": {}
+    },
+    {
+      "id": "combate",
+      "title": "Executar o primeiro ataque e confirmar dano no Gato",
+      "scene": "battle",
+      "frames": 300,
+      "step": 30,
+      "inputs": "a:5,-:5",
+      "repeat": 30,
+      "rooms": [
+        5
+      ],
+      "expect_fields": {
+        "Formação": [
+          1,
+          2
+        ],
+        "HP oponente": [
+          76,
+          60
+        ]
+      },
+      "min_3d_ratio": 1,
+      "max_brief_gaps": 0,
+      "max_brief_turns": 0,
+      "max_median_ms": 16.67,
+      "allowed_fallbacks": {}
+    }
+  ]
+}

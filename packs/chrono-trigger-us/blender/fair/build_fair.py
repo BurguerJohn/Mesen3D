@@ -69,6 +69,7 @@ def main():
             scenery.build_fair(room,do_export)
             sc.view_layers[0].update()
             if do_export:
+                # save_meshes applies models_src before occlusion is baked.
                 save_meshes(key,[o for o in G.parts[room] if not o.get('actor')])
                 import occlusion
                 occlusion.bake(key,OUT)

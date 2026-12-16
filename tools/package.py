@@ -6,6 +6,7 @@ import os
 from pathlib import Path
 import subprocess
 import sys
+import tempfile
 import zipfile
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -43,7 +44,19 @@ def contents():
     yield Path(sys.base_prefix) / "tcl/tk8.6/license.terms", "licenses/tcl-tk.txt"
     # Never recurse through the user's player, ROM, or work directories.
     files = subprocess.check_output(["git", "ls-files", "-z", "--", "packs"])
-    for name in files.decode().strip("\0").split("\0"):
+    yield from pack_files(files.decode().strip("\0").split("\0"))
+
+
+def editable_source(name):
+    path = Path(name)
+    return (any(part.lower() == "models_src" for part in path.parts)
+            or path.suffix.lower() in (".glb", ".fbx") or ".blend" in path.name.lower())
+
+
+def pack_files(paths):
+    for name in paths:
+        if editable_source(name) or not name.startswith("packs/") or ".." in Path(name).parts:
+            continue
         path = ROOT / name
         if len(Path(name).parts) == 3 and path.name == "README.md":
             yield path, name
@@ -52,11 +65,35 @@ def contents():
             if json.loads(path.read_text(encoding="utf-8"))["renderer"] == "plugin":
                 binary = f"player/renderers/{path.parent.name}/renderer.dll"
                 yield ROOT / binary, binary
-        elif len(Path(name).parts) != 4 or path.parent.name not in {"assets", "states", "replays", "pixel", "videos"}:
+        elif len(Path(name).parts) != 4 or path.parent.name not in {"assets", "pixel", "videos"}:
             continue
-        if path.suffix not in {".mesh", ".ao3", ".bin", ".mss", ".mmo", ".cso", ".mp4", ".json"}:
+        if path.suffix not in {".mesh", ".ao3", ".bin", ".cso", ".mp4", ".json", ".mq3", ".mqi"}:
             raise ValueError(f"Unexpected pack entry {name}")
         yield path, name
+
+
+def write_archive(target, files):
+    with zipfile.ZipFile(target, "w", zipfile.ZIP_DEFLATED, compresslevel=6) as archive:
+        for file, name in files:
+            if editable_source(name) or editable_source(file):
+                raise ValueError(f"Private file in package: {name}")
+            if name in archive.namelist():
+                raise ValueError(f"Duplicate file {name}")
+            archive.write(file, name)
+    with zipfile.ZipFile(target) as archive:
+        for name in archive.namelist():
+            if (name.lower().startswith(("work/", "tools/")) or
+                    name.lower().endswith((".mss", ".mmo", ".sfc", ".smc", ".srm", ".sav",
+                                           ".frame", ".objbin", ".blend", ".gz", "/studio.json"))):
+                raise ValueError(f"Private file in package: {name}")
+            if name.endswith("/pack.json"):
+                manifest = json.loads(archive.read(name))
+                for asset in manifest.get("assets", []):
+                    archive.getinfo(name[:-9] + "assets/" + asset)
+                if manifest.get("victory"):
+                    archive.getinfo(name[:-9] + "videos/" + manifest["victory"])
+        if archive.testzip() or "player/hostfxr.dll" not in archive.namelist():
+            raise ValueError("Incomplete Windows package")
 
 
 def main():
@@ -66,15 +103,15 @@ def main():
     if not parser.parse_args().package_only:
         compile_apps()
     target = WORK / "Mesen3D-win-x64.zip"
-    with zipfile.ZipFile(target, "w", zipfile.ZIP_DEFLATED, compresslevel=6) as archive:
-        for file, name in contents():
-            if name in archive.namelist():
-                raise ValueError(f"Duplicate file {name}")
-            archive.write(file, name)
-    with zipfile.ZipFile(target) as archive:
-        if archive.testzip() or "player/hostfxr.dll" not in archive.namelist():
-            raise ValueError("Incomplete Windows package")
-    checksum = hashlib.sha256(target.read_bytes()).hexdigest()
+    with tempfile.TemporaryDirectory(dir=WORK) as temp:
+        staged = Path(temp) / target.name
+        write_archive(staged, contents())
+        staged.replace(target)
+    sha = hashlib.sha256()
+    with target.open("rb") as file:
+        for block in iter(lambda: file.read(1024 * 1024), b""):
+            sha.update(block)
+    checksum = sha.hexdigest()
     target.with_suffix(".zip.sha256").write_text(f"{checksum}  {target.name}\n", encoding="ascii")
     print(target, checksum)
 

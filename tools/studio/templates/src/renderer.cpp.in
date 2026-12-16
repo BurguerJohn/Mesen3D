@@ -1,0 +1,36 @@
+#include <m3d/plugin.h>
+#include <cstring>
+
+namespace game {
+class MemoryReader {
+  public:
+    static SceneSelection identify(const uint16_t*, const uint8_t*, bool) {
+        // Return {1, false, true} only after identifying a supported room.
+        return {};
+    }
+
+    static void sample(PackFrame& frame, const uint8_t* ram) {
+        if (!ram)
+            return;
+        // Keep this layout synchronized with page.fields in studio.json.
+        auto* page = frame.tiles + 8192;
+        std::memcpy(page, "M3D1", 4);
+    }
+
+    static void scroll(PackFrame&, int, int) {}
+
+    static bool accepts(const m3d::VideoFrame& input) {
+        return input.snapshot.room == 1 && !std::memcmp(input.snapshot.tiles + 8192, "M3D1", 4);
+    }
+};
+
+class Renderer {
+  public:
+    m3d::Output render(const m3d::VideoFrame&) {
+        // Keep the original framebuffer until a real scene is available.
+        return {};
+    }
+};
+} // namespace game
+
+M3D_PLUGIN(game::MemoryReader, game::Renderer)

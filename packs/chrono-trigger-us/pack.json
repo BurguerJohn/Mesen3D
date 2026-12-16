@@ -2,19 +2,8 @@
   "title": "Chrono Trigger (USA)",
   "sha256": "06d1c2b06b716052c5596aaa0c2e5632a027fee1a9a28439e509f813c30829a9",
   "renderer": "plugin",
-  "states": [
-    "bedroom",
-    "awakening",
-    "living-room",
-    "kitchen",
-    "square",
-    "gato",
-    "battle"
-  ],
-  "replays": [
-    "fair",
-    "tour"
-  ],
+  "states": [],
+  "replays": [],
   "victory": "gato-victory.mp4",
   "pixel": true,
   "assets": [

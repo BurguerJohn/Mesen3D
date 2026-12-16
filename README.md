@@ -5,19 +5,18 @@ Mesen3D is a Windows x64 fork of Mesen. It matches a local SNES cartridge to a g
 ## Play on Windows
 
 1. Download [Mesen3D-win-x64.zip](https://github.com/BurguerJohn/Mesen3D/releases/latest/download/Mesen3D-win-x64.zip) and extract the archive to a writable folder.
-2. Put your own uncompressed `.sfc` or `.smc` files in `roms/`. Filenames can vary. The download includes no ROMs.
+2. Put your own uncompressed `.sfc` or `.smc` files in `roms/`. Filenames can vary. The download includes the Gato victory video. Supply your own ROM and start a new game or use your own saves.
 3. Run **Mesen3D.exe**. If several cartridges are present, select one in the file picker. To change games, exit the emulator and use the launcher again.
 
 Windows 10 or 11 x64 and Direct3D 11 are required. The release bundles Python and .NET. Optional video playback uses Windows Media Foundation. The executable is unsigned.
 
-**Included pack** • [Chrono Trigger (USA)](packs/chrono-trigger-us/README.md) covers Crono’s house, Leene Square, the bell and Gato’s arena. See the pack guide for the exact cartridge digest, scene names and controls.
+**Included pack** • [Chrono Trigger (USA)](packs/chrono-trigger-us/README.md) covers Crono’s house, Leene Square, the bell and Gato’s arena. See the pack guide for the exact cartridge digest, victory cutscene and controls.
 
 | Key | Action |
 | --- | --- |
 | 1 / 2 | Pack graphics / original graphics |
 | Ctrl + H | Switch graphics |
 | Ctrl + 0 | Reset the camera |
-| Ctrl + G | Take control during a replay |
 | Esc | Skip the current cutscene |
 
 ## Saves and upgrades
@@ -39,6 +38,12 @@ python launch.py --rom "roms/my game.sfc" --check
 ```
 
 Add your ROM before launching. Use `play.cmd` for a normal start from source. For multiple ROMs use `python launch.py --rom "roms/my game.sfc"`.
+
+## Local development studio
+
+Run [studio.cmd](studio.cmd) from a source checkout for the Portuguese desktop tools. Choose a cartridge and save state, inspect synchronized SNES and 3D frames, test an edit in Blender, export a pose catalog or make a 60 fps comparison. Install validated candidates with automatic backups. Editable model sources belong in `packs/<pack-id>/blender/models_src/` and stay out of the player archive. The studio keeps test builds, recordings and edited scenes under `work/<pack-id>/studio/`. The Windows player download omits these tools and personal files.
+
+Install the analysis dependencies with `python -m pip install "Pillow>=9.1" numpy`. For MP4 export, install ffmpeg with libx264 or the optional `imageio-ffmpeg` package. Check the local setup with `python -m tools.studio doctor`. See the [Portuguese workflow guide](tools/studio/README.md) for the interface, keyboard controls and commands. See the [SDK guide](sdk/README.md) for renderers and model sources.
 
 ## Project layout
 

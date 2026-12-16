@@ -1,259 +1,364 @@
 ﻿#pragma once
-#include <d3d11.h>
-#include <wrl/client.h>
+#include <m3d/debug.h>
+#include <m3d/gpu_timer.h>
+#include <m3d/telemetry.h>
+#include <map>
+#include "NormalsPS.h"
+#include "DepthPS.h"
 #include "geometry.h"
 #include "brush.h"
-using Microsoft::WRL::ComPtr;
-static void dx(HRESULT h, const char* msg) {
-    if(FAILED(h))throw runtime_error(string(msg)+" ("+to_string(unsigned(h))+")");
-}
+using namespace m3d::d3d11;
 struct Geometry {
-    ComPtr<ID3D11Buffer> v,i;
-    UINT count=0;
-    // Optional outdoor skylight field for this static mesh.
+    Buffer vertices, indices;
+    UINT count = 0;
+    vector<unsigned> animated;
+};
+// Lighting is keyed by room, not by geometry. Two maps can deliberately
+// share a backdrop while using distinct baked sky volumes.
+struct Skylight {
     ComPtr<ID3D11ShaderResourceView> sky;
-    V origin{},invExtent{};
+    V origin{}, invExtent{};
 };
-struct Target {
-    ComPtr<ID3D11Texture2D> tex;
-    ComPtr<ID3D11RenderTargetView> color;
-    ComPtr<ID3D11DepthStencilView> depth;
-    ComPtr<ID3D11ShaderResourceView> srv;
-};
-struct GPU {
-    ComPtr<ID3D11Device> dev;
-    ComPtr<ID3D11DeviceContext> ctx;
+class Graphics final : private Device {
     ComPtr<ID3D11InputLayout> layout;
-    ComPtr<ID3D11VertexShader> mesh,shadow,screen;
-    ComPtr<ID3D11PixelShader> materials,lighting,post,occluded;
-    ComPtr<ID3D11SamplerState> linear,compare;
-    ComPtr<ID3D11RasterizerState> raster;
-    ComPtr<ID3D11Buffer> buffer;
-    Target albedo,norm,light,image,zbuffer,shadowMap,veil;
-    ComPtr<ID3D11Texture2D> readback;
-    int w,h,ss,sh;
-    vector<uint32_t> out;
-    Geometry rooms[5],people,hero,opponent;
-    void makeBuffer(ComPtr<ID3D11Buffer>& obj,UINT flags,UINT length,const void* src=nullptr){
-        D3D11_BUFFER_DESC d={};d.ByteWidth=length;d.BindFlags=flags;
-        d.Usage=src?D3D11_USAGE_IMMUTABLE:D3D11_USAGE_DEFAULT;
-        D3D11_SUBRESOURCE_DATA data={src,0,0};
-        dx(dev->CreateBuffer(&d,src?&data:nullptr,&obj),"Buffer");
+    ComPtr<ID3D11VertexShader> mesh, shadow, screen;
+    ComPtr<ID3D11PixelShader> materials, lighting, post, occluded;
+    ComPtr<ID3D11SamplerState> linear, compare;
+    ComPtr<ID3D11RasterizerState> raster, wireframe;
+    Buffer palette, instance;
+    ShaderView skin;
+    map<string, Geometry> meshes;
+    map<unsigned, Skylight> skylights;
+    const bool shell = m3d::Environment::integer("M3D_SHELL") != 0;
+    const m3d::DebugView debug;
+    unique_ptr<GpuTimer> gpuTimer;
+    m3d::Performance* counters = nullptr;
+    Buffer uniformBuffer;
+    ColorTarget albedo, norm, light, image, veil;
+    DepthTarget zbuffer, shadowMap;
+    StagingReadback readback;
+    int outputWidth, outputHeight, supersampling, shadowSize;
+
+    void load(Geometry& geometryData, const string& name) {
+        auto bytes = readAsset(name + ".mesh");
+        require(bytes.size() >= 12 && memcmp(bytes.data(), "MSH3", 4) == 0, "Header " + name);
+        uint32_t vertexCount, indexCount;
+        memcpy(&vertexCount, bytes.data() + 4, 4);
+        memcpy(&indexCount, bytes.data() + 8, 4);
+        require(12ull + 44ull * vertexCount + 4ull * indexCount == bytes.size() && indexCount % 3 == 0,
+                "Size " + name);
+        require(vertexCount > 0 && indexCount > 0, "Empty mesh " + name);
+        const auto* vertexData = bytes.data() + 12;
+        const auto* indexData = vertexData + 44 * vertexCount;
+        if (m3d::Environment::development() || gpuTimer) {
+            bool used[Constants::meshJoints]{};
+            for (uint32_t index = 0; index < vertexCount; ++index) {
+                const auto* vertex = vertexData + 44 * index;
+                uint32_t joints;
+                std::memcpy(&joints, vertex + 40, sizeof(joints));
+                if (!m3d::finiteFloats(vertex, 9) || (joints >> 8) >= Constants::meshJoints)
+                    throw std::runtime_error("Coordenada ou junta inválida em " + name);
+                used[joints & 255] = used[joints >> 8] = true;
+            }
+            for (unsigned j = 1; j < Constants::meshJoints; j++)
+                if (used[j])
+                    geometryData.animated.push_back(j);
+            for (uint32_t index = 0; index < indexCount; index++) {
+                uint32_t vertex;
+                std::memcpy(&vertex, indexData + sizeof(vertex) * index, sizeof(vertex));
+                require(vertex < vertexCount, "Index out of bounds " + name);
+            }
+        }
+        geometryData.vertices = buffer(44 * vertexCount, D3D11_BIND_VERTEX_BUFFER, vertexData);
+        geometryData.indices = buffer(4 * indexCount, D3D11_BIND_INDEX_BUFFER, indexData);
+        geometryData.count = indexCount;
     }
-    void load(Geometry& g,const string& name) {
-        auto bytes=readAsset(name+".mesh");
-        require(bytes.size()>=12 && memcmp(bytes.data(),"MSH3",4)==0,"Header "+name);
-        uint32_t nv,ni;memcpy(&nv,bytes.data()+4,4);memcpy(&ni,bytes.data()+8,4);
-        require(12ull+44ull*nv+4ull*ni==bytes.size() && ni%3==0,"Size "+name);
-        makeBuffer(g.v,D3D11_BIND_VERTEX_BUFFER,44*nv,bytes.data()+12);
-        makeBuffer(g.i,D3D11_BIND_INDEX_BUFFER,4*ni,bytes.data()+12+44*nv);g.count=ni;
+    void daylight(Skylight& lightField, const Room& room) {
+        const string name = room.ao;
+        if (asset(string(room.mesh) + ".mesh").parent_path() != asset(name + ".ao3").parent_path())
+            return;
+        auto bytes = readAsset(name + ".ao3");
+        struct Header {
+            char magic[4];
+            UINT width, height, depth;
+            V lower;
+            float cell;
+        };
+        static_assert(sizeof(Header) == 32);
+        Header header{};
+        require(bytes.size() > sizeof(header), "Light volume " + name);
+        memcpy(&header, bytes.data(), sizeof(header));
+        require(memcmp(header.magic, "AO31", 4) == 0 && header.width && header.height && header.depth &&
+                    header.width <= 1024 && header.height <= 1024 && header.depth <= 256 &&
+                    header.cell >= .1f && header.cell <= 64 &&
+                    bytes.size() == sizeof(header) + size_t(header.width) * header.height * header.depth,
+                "Invalid light volume " + name);
+        if (!m3d::finiteFloats(&header.lower, 4))
+            throw std::runtime_error("Volume de luz inválido em " + name);
+        lightField.origin = header.lower;
+        lightField.invExtent = {1.f / (header.cell * header.width), 1.f / (header.cell * header.height),
+                                1.f / (header.cell * header.depth)};
+        D3D11_TEXTURE3D_DESC description = {};
+        description.Width = header.width;
+        description.Height = header.height;
+        description.Depth = header.depth;
+        description.MipLevels = 1;
+        description.Format = DXGI_FORMAT_R8_UNORM;
+        description.Usage = D3D11_USAGE_IMMUTABLE;
+        description.BindFlags = D3D11_BIND_SHADER_RESOURCE;
+        D3D11_SUBRESOURCE_DATA data = {bytes.data() + sizeof(header), header.width,
+                                       header.width * header.height};
+        ComPtr<ID3D11Texture3D> texture3d;
+        check(device->CreateTexture3D(&description, &data, &texture3d), "Light volume");
+        check(device->CreateShaderResourceView(texture3d.Get(), nullptr, &lightField.sky), "Sky SRV");
     }
-    void daylight(Geometry& g,const string& name) {
-        if(asset(name+".mesh").parent_path()!=asset(name+".ao3").parent_path())return;
-        auto bytes=readAsset(name+".ao3");
-        struct Header { char magic[4]; UINT w,h,d; V lower; float cell; };
-        static_assert(sizeof(Header)==32);
-        Header v{};
-        require(bytes.size()>sizeof(v),"Light volume "+name);
-        memcpy(&v,bytes.data(),sizeof(v));
-        require(memcmp(v.magic,"AO31",4)==0 && v.w && v.h && v.d &&
-            v.w<=1024 && v.h<=1024 && v.d<=256 && v.cell>=.1f && v.cell<=64 &&
-            bytes.size()==sizeof(v)+size_t(v.w)*v.h*v.d,"Invalid light volume "+name);
-        g.origin=v.lower;
-        g.invExtent={1.f/(v.cell*v.w),1.f/(v.cell*v.h),1.f/(v.cell*v.d)};
-        D3D11_TEXTURE3D_DESC d={};
-        d.Width=v.w;d.Height=v.h;d.Depth=v.d;d.MipLevels=1;
-        d.Format=DXGI_FORMAT_R8_UNORM;d.Usage=D3D11_USAGE_IMMUTABLE;
-        d.BindFlags=D3D11_BIND_SHADER_RESOURCE;
-        D3D11_SUBRESOURCE_DATA data={bytes.data()+sizeof(v),v.w,v.w*v.h};
-        ComPtr<ID3D11Texture3D> tex;
-        dx(dev->CreateTexture3D(&d,&data,&tex),"Light volume");
-        dx(dev->CreateShaderResourceView(tex.Get(),nullptr,&g.sky),"Sky SRV");
-    }
-    void target(Target& dst,int width,int height,DXGI_FORMAT fmt,bool asDepth=false) {
-        D3D11_TEXTURE2D_DESC d={};
-        d.Width=width;d.Height=height;d.MipLevels=1;d.ArraySize=1;d.Format=fmt;
-        d.SampleDesc.Count=1;d.Usage=D3D11_USAGE_DEFAULT;
-        d.BindFlags=D3D11_BIND_SHADER_RESOURCE|(asDepth?D3D11_BIND_DEPTH_STENCIL:D3D11_BIND_RENDER_TARGET);
-        dx(dev->CreateTexture2D(&d,nullptr,&dst.tex),"Surface");
-        if(asDepth){
-            D3D11_DEPTH_STENCIL_VIEW_DESC ds={};
-            ds.Format=DXGI_FORMAT_D32_FLOAT;ds.ViewDimension=D3D11_DSV_DIMENSION_TEXTURE2D;
-            dx(dev->CreateDepthStencilView(dst.tex.Get(),&ds,&dst.depth),"DSV");
-            D3D11_SHADER_RESOURCE_VIEW_DESC s={};s.Format=DXGI_FORMAT_R32_FLOAT;s.ViewDimension=D3D11_SRV_DIMENSION_TEXTURE2D;s.Texture2D.MipLevels=1;
-            dx(dev->CreateShaderResourceView(dst.tex.Get(),&s,&dst.srv),"Depth SRV");
-        } else {
-            dx(dev->CreateRenderTargetView(dst.tex.Get(),nullptr,&dst.color),"RTV");
-            dx(dev->CreateShaderResourceView(dst.tex.Get(),nullptr,&dst.srv),"SRV");
+    void loadVertexShader(ComPtr<ID3D11VertexShader>& shader, string name, bool model = false) {
+        auto bytecode = readAsset(name + ".cso");
+        shader = vertexShader(bytecode.data(), bytecode.size());
+        if (model) {
+            D3D11_INPUT_ELEMENT_DESC layoutFields[] = {
+                {"POSITION", 0, DXGI_FORMAT_R32G32B32_FLOAT, 0, 0, D3D11_INPUT_PER_VERTEX_DATA, 0},
+                {"NORMAL", 0, DXGI_FORMAT_R32G32B32_FLOAT, 0, 12, D3D11_INPUT_PER_VERTEX_DATA, 0},
+                {"TEXCOORD", 0, DXGI_FORMAT_R32G32B32_FLOAT, 0, 24, D3D11_INPUT_PER_VERTEX_DATA, 0},
+                {"COLOR", 0, DXGI_FORMAT_R8G8B8A8_UNORM, 0, 36, D3D11_INPUT_PER_VERTEX_DATA, 0},
+                {"BLENDINDICES", 0, DXGI_FORMAT_R32_UINT, 0, 40, D3D11_INPUT_PER_VERTEX_DATA, 0}};
+            check(device->CreateInputLayout(layoutFields, 5, bytecode.data(), bytecode.size(), &layout),
+                  "Layout");
         }
     }
-    void vs(ComPtr<ID3D11VertexShader>& shader,string name,bool model=false){
-        auto b=readAsset(name+".cso");
-        dx(dev->CreateVertexShader(b.data(),b.size(),nullptr,&shader),"Vertex");
-        if(model){
-            D3D11_INPUT_ELEMENT_DESC f[]={
-                {"POSITION",0,DXGI_FORMAT_R32G32B32_FLOAT,0,0,D3D11_INPUT_PER_VERTEX_DATA,0},
-                {"NORMAL",0,DXGI_FORMAT_R32G32B32_FLOAT,0,12,D3D11_INPUT_PER_VERTEX_DATA,0},
-                {"TEXCOORD",0,DXGI_FORMAT_R32G32B32_FLOAT,0,24,D3D11_INPUT_PER_VERTEX_DATA,0},
-                {"COLOR",0,DXGI_FORMAT_R8G8B8A8_UNORM,0,36,D3D11_INPUT_PER_VERTEX_DATA,0},
-                {"BLENDINDICES",0,DXGI_FORMAT_R32_UINT,0,40,D3D11_INPUT_PER_VERTEX_DATA,0}};
-            dx(dev->CreateInputLayout(f,5,b.data(),b.size(),&layout),"Layout");
+    void loadPixelShader(ComPtr<ID3D11PixelShader>& shader, string name) {
+        auto bytecode = readAsset(name + ".cso");
+        shader = pixelShader(bytecode.data(), bytecode.size());
+    }
+
+  public:
+    uint32_t* pixels() {
+        return readback.data();
+    }
+    Graphics(int width, int height, int samples, m3d::DebugView view, bool profile)
+        : Device(0, m3d::Environment::integer("M3D_WARP") != 0), debug(view), outputWidth(width),
+          outputHeight(height), supersampling(samples), shadowSize(supersampling == 2 ? 2048 : 1536) {
+        loadVertexShader(mesh, "SceneVS", true);
+        loadVertexShader(shadow, "SunVS");
+        loadVertexShader(screen, "ScreenVS");
+        loadPixelShader(materials, "ScenePS");
+        loadPixelShader(lighting, "LightPS");
+        loadPixelShader(post, "FilmPS");
+        loadPixelShader(occluded, "VeilPS");
+        if (profile)
+            gpuTimer = make_unique<GpuTimer>(device.Get());
+        if (debug == m3d::DebugView::Normals)
+            post = pixelShader(NormalsPS, sizeof(NormalsPS));
+        if (debug == m3d::DebugView::Depth)
+            post = pixelShader(DepthPS, sizeof(DepthPS));
+        if (debug == m3d::DebugView::Wireframe)
+            wireframe = doubleSided(true);
+        uniformBuffer = buffer(sizeof(WorldUniforms), D3D11_BIND_CONSTANT_BUFFER);
+        instance = buffer(16, D3D11_BIND_CONSTANT_BUFFER);
+        context->VSSetConstantBuffers(1, 1, instance.GetAddressOf());
+        linear = sampler(D3D11_FILTER_MIN_MAG_LINEAR_MIP_POINT);
+        compare = sampler(D3D11_FILTER_COMPARISON_MIN_MAG_LINEAR_MIP_POINT, D3D11_COMPARISON_LESS_EQUAL);
+        raster = doubleSided();
+        albedo = colorTarget(outputWidth * supersampling, outputHeight * supersampling,
+                             DXGI_FORMAT_R8G8B8A8_UNORM);
+        norm = colorTarget(outputWidth * supersampling, outputHeight * supersampling,
+                           DXGI_FORMAT_R16G16B16A16_FLOAT);
+        light = colorTarget(outputWidth * supersampling, outputHeight * supersampling,
+                            DXGI_FORMAT_R16G16B16A16_FLOAT);
+        veil = colorTarget(outputWidth * supersampling, outputHeight * supersampling,
+                           DXGI_FORMAT_R8G8B8A8_UNORM);
+        zbuffer = depthTarget(outputWidth * supersampling, outputHeight * supersampling);
+        shadowMap = depthTarget(shadowSize, shadowSize);
+        image = colorTarget(outputWidth, outputHeight, DXGI_FORMAT_B8G8R8A8_UNORM);
+        readback = StagingReadback(device.Get(), image);
+        context->IASetPrimitiveTopology(D3D11_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
+        context->VSSetConstantBuffers(0, 1, uniformBuffer.GetAddressOf());
+        context->PSSetConstantBuffers(0, 1, uniformBuffer.GetAddressOf());
+        context->PSSetSamplers(0, 1, linear.GetAddressOf());
+        context->PSSetSamplers(1, 1, compare.GetAddressOf());
+        context->RSSetState(raster.Get());
+    }
+    void geometry(const Instance& draw) {
+        auto& geometryData = meshes.at(draw.mesh);
+        UINT offsetData[4]{draw.joints.base};
+        context->UpdateSubresource(instance.Get(), 0, nullptr, offsetData, 0, 0);
+        if (counters) {
+            ++counters->draws;
+            counters->triangles += geometryData.count / 3;
         }
-    }
-    void ps(ComPtr<ID3D11PixelShader>& shader,string name){
-        auto b=readAsset(name+".cso");dx(dev->CreatePixelShader(b.data(),b.size(),nullptr,&shader),"Pixel");
-    }
-    GPU(int width,int height,int samples):w(width),h(height),ss(samples),sh(ss==2?2048:1536),out(w*h) {
-        D3D_FEATURE_LEVEL level=D3D_FEATURE_LEVEL_11_0;
-        auto hr=D3D11CreateDevice(nullptr,D3D_DRIVER_TYPE_HARDWARE,nullptr,0,&level,1,D3D11_SDK_VERSION,&dev,nullptr,&ctx);
-        if(FAILED(hr) && opt("M3D_WARP"))hr=D3D11CreateDevice(nullptr,D3D_DRIVER_TYPE_WARP,nullptr,0,&level,1,D3D11_SDK_VERSION,&dev,nullptr,&ctx);
-        dx(hr,"Direct3D 11");
-        vs(mesh,"SceneVS",true);vs(shadow,"SunVS");vs(screen,"ScreenVS");
-        ps(materials,"ScenePS");ps(lighting,"LightPS");ps(post,"FilmPS");ps(occluded,"VeilPS");
-        makeBuffer(buffer,D3D11_BIND_CONSTANT_BUFFER,sizeof(Constants));
-        D3D11_SAMPLER_DESC sm={};sm.AddressU=sm.AddressV=sm.AddressW=D3D11_TEXTURE_ADDRESS_CLAMP;sm.MaxLOD=D3D11_FLOAT32_MAX;
-        sm.Filter=D3D11_FILTER_MIN_MAG_LINEAR_MIP_POINT;sm.ComparisonFunc=D3D11_COMPARISON_NEVER;
-        dx(dev->CreateSamplerState(&sm,&linear),"Linear");
-        sm.Filter=D3D11_FILTER_COMPARISON_MIN_MAG_LINEAR_MIP_POINT;sm.ComparisonFunc=D3D11_COMPARISON_LESS_EQUAL;
-        dx(dev->CreateSamplerState(&sm,&compare),"PCF");
-        D3D11_RASTERIZER_DESC rs={};rs.CullMode=D3D11_CULL_NONE;rs.FillMode=D3D11_FILL_SOLID;rs.DepthClipEnable=TRUE;
-        dx(dev->CreateRasterizerState(&rs,&raster),"Raster");
-        target(albedo,w*ss,h*ss,DXGI_FORMAT_R8G8B8A8_UNORM);
-        target(norm,w*ss,h*ss,DXGI_FORMAT_R16G16B16A16_FLOAT);
-        target(light,w*ss,h*ss,DXGI_FORMAT_R16G16B16A16_FLOAT);
-        target(veil,w*ss,h*ss,DXGI_FORMAT_R8G8B8A8_UNORM);
-        target(zbuffer,w*ss,h*ss,DXGI_FORMAT_R32_TYPELESS,true);
-        target(shadowMap,sh,sh,DXGI_FORMAT_R32_TYPELESS,true);
-        target(image,w,h,DXGI_FORMAT_B8G8R8A8_UNORM);
-        D3D11_TEXTURE2D_DESC read={};image.tex->GetDesc(&read);
-        read.BindFlags=0;read.Usage=D3D11_USAGE_STAGING;read.CPUAccessFlags=D3D11_CPU_ACCESS_READ;
-        dx(dev->CreateTexture2D(&read,nullptr,&readback),"GPU readback");
-        load(rooms[0],"bedroom");load(rooms[1],"living-room");
-        if(!opt("M3D_SHELL"))load(people,"actors");
-        ctx->IASetPrimitiveTopology(D3D11_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
-        ctx->VSSetConstantBuffers(0,1,buffer.GetAddressOf());ctx->PSSetConstantBuffers(0,1,buffer.GetAddressOf());
-        ctx->PSSetSamplers(0,1,linear.GetAddressOf());ctx->PSSetSamplers(1,1,compare.GetAddressOf());
-        ctx->RSSetState(raster.Get());
-    }
-    void viewport(int x,int y) {
-        D3D11_VIEWPORT v={0,0,float(x),float(y),0,1};
-        ctx->RSSetViewports(1,&v);
-    }
-    void geometry(Geometry& g) {
-        if(!g.count)return;
-        UINT stride=44,offset=0;
-        ctx->IASetVertexBuffers(0,1,g.v.GetAddressOf(),&stride,&offset);
-        ctx->IASetIndexBuffer(g.i.Get(),DXGI_FORMAT_R32_UINT,0);
-        ctx->DrawIndexed(g.count,0,0);
+        UINT stride = 44, offset = 0;
+        context->IASetVertexBuffers(0, 1, geometryData.vertices.GetAddressOf(), &stride, &offset);
+        context->IASetIndexBuffer(geometryData.indices.Get(), DXGI_FORMAT_R32_UINT, 0);
+        context->DrawIndexed(geometryData.count, 0, 0);
     }
     ComPtr<ID3D11VertexShader> stroke;
     ComPtr<ID3D11PixelShader> pigment;
     ComPtr<ID3D11BlendState> translucent;
-    ComPtr<ID3D11Buffer> effects;
+    Buffer effects;
     ComPtr<ID3D11InputLayout> paper;
-    UINT capacity=0;
+    UINT capacity = 0;
+    void prepareInk() {
+        if (!stroke) {
+            loadVertexShader(stroke, "TrailVS");
+            loadPixelShader(pigment, "TrailPS");
+            auto code = readAsset("TrailVS.cso");
+            D3D11_INPUT_ELEMENT_DESC elem[] = {
+                {"POSITION", 0, DXGI_FORMAT_R32G32_FLOAT, 0, 0, D3D11_INPUT_PER_VERTEX_DATA, 0},
+                {"COLOR", 0, DXGI_FORMAT_R8G8B8A8_UNORM, 0, 8, D3D11_INPUT_PER_VERTEX_DATA, 0},
+                {"TEXCOORD", 0, DXGI_FORMAT_R32_FLOAT, 0, 12, D3D11_INPUT_PER_VERTEX_DATA, 0}};
+            check(device->CreateInputLayout(elem, 3, code.data(), code.size(), &paper), "Lines");
+            translucent = alphaBlend(true);
+        }
+    }
     void marks(const vector<Mark>& batch) {
-        if(batch.empty())return;
-        if(!stroke) {
-            vs(stroke,"TrailVS");ps(pigment,"TrailPS");
-            auto code=readAsset("TrailVS.cso");
-            D3D11_INPUT_ELEMENT_DESC elem[]={
-                {"POSITION",0,DXGI_FORMAT_R32G32_FLOAT,0,0,D3D11_INPUT_PER_VERTEX_DATA,0},
-                {"COLOR",0,DXGI_FORMAT_R8G8B8A8_UNORM,0,8,D3D11_INPUT_PER_VERTEX_DATA,0},
-                {"TEXCOORD",0,DXGI_FORMAT_R32_FLOAT,0,12,D3D11_INPUT_PER_VERTEX_DATA,0}};
-            dx(dev->CreateInputLayout(elem,3,code.data(),code.size(),&paper),"Lines");
-            D3D11_BLEND_DESC b={};
-            auto& r=b.RenderTarget[0];
-            r.BlendEnable=TRUE;r.SrcBlend=D3D11_BLEND_SRC_ALPHA;r.DestBlend=D3D11_BLEND_INV_SRC_ALPHA;
-            r.BlendOp=r.BlendOpAlpha=D3D11_BLEND_OP_ADD;
-            r.SrcBlendAlpha=D3D11_BLEND_ZERO;r.DestBlendAlpha=D3D11_BLEND_ONE;
-            r.RenderTargetWriteMask=D3D11_COLOR_WRITE_ENABLE_ALL;
-            dx(dev->CreateBlendState(&b,&translucent),"Ink");
+        if (batch.empty())
+            return;
+        prepareInk();
+        if (capacity < batch.size()) {
+            capacity = max(32768u, UINT(batch.size() * 2));
+            effects = buffer(capacity * sizeof(Mark), D3D11_BIND_VERTEX_BUFFER, nullptr, 0, true);
         }
-        if(capacity<batch.size()){
-            capacity=max(32768u,UINT(batch.size()*2));
-            effects.Reset();
-            D3D11_BUFFER_DESC d={};
-            d.ByteWidth=capacity*sizeof(Mark);d.BindFlags=D3D11_BIND_VERTEX_BUFFER;
-            d.Usage=D3D11_USAGE_DYNAMIC;d.CPUAccessFlags=D3D11_CPU_ACCESS_WRITE;
-            dx(dev->CreateBuffer(&d,nullptr,&effects),"Strokes");
+        upload(effects, batch, true);
+        UINT stride = sizeof(Mark), offset = 0;
+        context->IASetInputLayout(paper.Get());
+        context->IASetVertexBuffers(0, 1, effects.GetAddressOf(), &stride, &offset);
+        context->VSSetShader(stroke.Get(), nullptr, 0);
+        context->PSSetShader(pigment.Get(), nullptr, 0);
+        context->OMSetBlendState(translucent.Get(), nullptr, 0xffffffff);
+        context->Draw(UINT(batch.size()), 0);
+        if (counters) {
+            ++counters->draws;
+            counters->triangles += unsigned(batch.size() / 3);
         }
-        D3D11_MAPPED_SUBRESOURCE mapped={};
-        dx(ctx->Map(effects.Get(),0,D3D11_MAP_WRITE_DISCARD,0,&mapped),"Ink");
-        memcpy(mapped.pData,batch.data(),batch.size()*sizeof(Mark));
-        ctx->Unmap(effects.Get(),0);
-        UINT stride=sizeof(Mark),offset=0;
-        ctx->IASetInputLayout(paper.Get());
-        ctx->IASetVertexBuffers(0,1,effects.GetAddressOf(),&stride,&offset);
-        ctx->VSSetShader(stroke.Get(),nullptr,0);
-        ctx->PSSetShader(pigment.Get(),nullptr,0);
-        ctx->OMSetBlendState(translucent.Get(),nullptr,0xffffffff);
-        ctx->Draw(UINT(batch.size()),0);
-        ctx->OMSetBlendState(nullptr,nullptr,0xffffffff);
+        context->OMSetBlendState(nullptr, nullptr, 0xffffffff);
     }
-    void cast(int room) {
-        if(room<=2)geometry(people);
-        else {
-            geometry(hero);
-            if(room==5)geometry(opponent);
-        }
+    Geometry& prepare(const char* mesh) {
+        auto& geometry = meshes[mesh];
+        if (!geometry.count)
+            load(geometry, mesh);
+        return geometry;
     }
-    void draw(Constants& c,int room,const Ink* ink=nullptr) {
-        if(room>=3 && !rooms[room-1].count) {
-            string mapName=room==5?"arena":room==4?"bell":"square";
-            load(rooms[room-1],mapName);
-            daylight(rooms[room-1],mapName);
-            if(!hero.count&&!opt("M3D_SHELL"))load(hero,"crono");
-            if(room==5&&!opt("M3D_SHELL"))load(opponent,"gato");
+    const Skylight& prepareLighting(const Room& room) {
+        auto [entry, fresh] = skylights.try_emplace(room.id);
+        if (fresh && room.ao)
+            daylight(entry->second, room);
+        return entry->second;
+    }
+    void prepareAll() {
+        for (const auto& room : RoomRegistry::all) {
+            prepare(room.mesh);
+            prepareLighting(room);
         }
-        auto& stage=rooms[room-1];
-        if(room>=3){
-            c.rows[54*3]={stage.origin,0};
-            c.rows[54*3+1]={stage.invExtent,0};
+        for (auto name : {"actors", "crono", "gato"})
+            prepare(name);
+        prepareInk();
+    }
+    void uploadJoints(const m3d::JointStream& stream) {
+        const auto& data = stream.data();
+        const auto bytes = data.size() * sizeof(m3d::JointMatrix);
+        if (palette.size() < bytes) {
+            // Geometric growth. Keep the structured SRV across all three passes.
+            const auto count = UINT(data.size());
+            const auto capacity = count < 0x2000000u ? 2 * count : count;
+            palette = buffer(UINT(capacity * sizeof(m3d::JointMatrix)), D3D11_BIND_SHADER_RESOURCE, nullptr,
+                             sizeof(m3d::JointMatrix));
+            skin = structuredView(palette, capacity);
         }
-        c.width=float(w*ss);c.height=float(h*ss);c.factor=float(ss);c.shadowSize=float(sh);
-        ctx->UpdateSubresource(buffer.Get(),0,nullptr,&c,0,0);
-        ctx->IASetInputLayout(layout.Get());
-        ID3D11ShaderResourceView* none[5]={};
-        ctx->PSSetShaderResources(0,5,none);
+        upload(palette, data);
+        context->VSSetShaderResources(6, 1, skin.GetAddressOf());
+    }
+    void cast(const Constants& scene) {
+        if (shell)
+            return;
+        for (size_t i = 1; i < scene.instances.size(); ++i)
+            geometry(scene.instances[i]);
+    }
+    void draw(Constants& constants, const Ink* ink, m3d::Performance* profile) {
+        counters = profile;
+        const auto& room = *constants.descriptor;
+        const auto& stage = prepareLighting(room);
+        constants.aoOrigin = {stage.origin, 0};
+        constants.aoScale = {stage.invExtent, 0};
+        for (size_t i = 0; i < constants.instances.size(); ++i) {
+            if (i && shell)
+                break;
+            const auto& part = constants.instances[i];
+            const auto& meshData = prepare(part.mesh);
+            if (counters) {
+                for (unsigned local : meshData.animated) {
+                    const auto& bone = constants.joints.at(part.joints, local);
+                    if (bone.z.w > -800)
+                        ++counters->activeJoints;
+                }
+            }
+        }
+        if (gpuTimer)
+            gpuTimer->begin(context.Get());
+        uploadJoints(constants.joints);
+        constants.width = float(outputWidth * supersampling);
+        constants.height = float(outputHeight * supersampling);
+        constants.factor = float(supersampling);
+        constants.shadowSize = float(shadowSize);
+        context->UpdateSubresource(uniformBuffer.Get(), 0, nullptr, static_cast<WorldUniforms*>(&constants),
+                                   0, 0);
+        context->IASetInputLayout(layout.Get());
+        ID3D11ShaderResourceView* none[5] = {};
+        context->PSSetShaderResources(0, 5, none);
         // The same animated geometry feeds the light's and the player's view.
-        viewport(sh,sh);
-        ctx->OMSetRenderTargets(0,nullptr,shadowMap.depth.Get());
-        ctx->ClearDepthStencilView(shadowMap.depth.Get(),D3D11_CLEAR_DEPTH,1,0);
-        ctx->VSSetShader(shadow.Get(),nullptr,0);ctx->PSSetShader(nullptr,nullptr,0);
-        geometry(rooms[room-1]);cast(room);
-        viewport(w*ss,h*ss);
-        ID3D11RenderTargetView* g[]={albedo.color.Get(),norm.color.Get()};
-        ctx->OMSetRenderTargets(2,g,zbuffer.depth.Get());
-        float clear[4]={};
-        ctx->ClearRenderTargetView(g[0],clear);ctx->ClearRenderTargetView(g[1],clear);
-        ctx->ClearDepthStencilView(zbuffer.depth.Get(),D3D11_CLEAR_DEPTH,1,0);
-        ctx->VSSetShader(mesh.Get(),nullptr,0);ctx->PSSetShader(materials.Get(),nullptr,0);
-        geometry(rooms[room-1]);cast(room);
+        viewport(shadowSize, shadowSize);
+        context->OMSetRenderTargets(0, nullptr, shadowMap.depth.Get());
+        context->ClearDepthStencilView(shadowMap.depth.Get(), D3D11_CLEAR_DEPTH, 1, 0);
+        context->VSSetShader(shadow.Get(), nullptr, 0);
+        context->PSSetShader(nullptr, nullptr, 0);
+        geometry(constants.instances.front());
+        cast(constants);
+        viewport(outputWidth * supersampling, outputHeight * supersampling);
+        ID3D11RenderTargetView* targets[] = {albedo.color.Get(), norm.color.Get()};
+        context->OMSetRenderTargets(2, targets, zbuffer.depth.Get());
+        float clear[4] = {};
+        context->ClearRenderTargetView(targets[0], clear);
+        context->ClearRenderTargetView(targets[1], clear);
+        context->ClearDepthStencilView(zbuffer.depth.Get(), D3D11_CLEAR_DEPTH, 1, 0);
+        context->VSSetShader(mesh.Get(), nullptr, 0);
+        context->PSSetShader(materials.Get(), nullptr, 0);
+        if (wireframe)
+            context->RSSetState(wireframe.Get());
+        geometry(constants.instances.front());
+        cast(constants);
+        if (wireframe)
+            context->RSSetState(raster.Get());
         // Keep a translucent view of the blocked pixels. Reuse the depth
         // buffer here, since the fully visible surface is retained in norm.
-        ctx->OMSetRenderTargets(1,veil.color.GetAddressOf(),zbuffer.depth.Get());
-        ctx->ClearRenderTargetView(veil.color.Get(),clear);
-        ctx->ClearDepthStencilView(zbuffer.depth.Get(),D3D11_CLEAR_DEPTH,1,0);
-        ID3D11ShaderResourceView* s[]={albedo.srv.Get(),norm.srv.Get(),shadowMap.srv.Get()};
-        ctx->PSSetShaderResources(0,3,s);
-        ctx->PSSetShaderResources(5,1,stage.sky.GetAddressOf());
-        ctx->PSSetShader(occluded.Get(),nullptr,0);cast(room);
-        ctx->IASetInputLayout(nullptr);
-        ctx->VSSetShader(screen.Get(),nullptr,0);
-        ctx->OMSetRenderTargets(1,light.color.GetAddressOf(),nullptr);
-        ctx->PSSetShader(lighting.Get(),nullptr,0);ctx->Draw(3,0);
-        viewport(w,h);
-        ctx->OMSetRenderTargets(1,image.color.GetAddressOf(),nullptr);
-        ctx->PSSetShaderResources(3,1,light.srv.GetAddressOf());
-        ctx->PSSetShaderResources(4,1,veil.srv.GetAddressOf());
-        ctx->PSSetShader(post.Get(),nullptr,0);ctx->Draw(3,0);
-        if(ink)marks(ink->batch);
-        ctx->OMSetRenderTargets(0,nullptr,nullptr);
-        ctx->CopyResource(readback.Get(),image.tex.Get());
-        D3D11_MAPPED_SUBRESOURCE map={};
-        dx(ctx->Map(readback.Get(),0,D3D11_MAP_READ,0,&map),"GPU");
-        for(int y=0;y<h;y++) memcpy(out.data()+y*w,(uint8_t*)map.pData+size_t(map.RowPitch)*y,w*4);
-        ctx->Unmap(readback.Get(),0);
+        context->OMSetRenderTargets(1, veil.color.GetAddressOf(), zbuffer.depth.Get());
+        context->ClearRenderTargetView(veil.color.Get(), clear);
+        context->ClearDepthStencilView(zbuffer.depth.Get(), D3D11_CLEAR_DEPTH, 1, 0);
+        ID3D11ShaderResourceView* surfaceViews[] = {albedo.srv.Get(), norm.srv.Get(), shadowMap.srv.Get()};
+        context->PSSetShaderResources(0, 3, surfaceViews);
+        context->PSSetShaderResources(5, 1, stage.sky.GetAddressOf());
+        context->PSSetShader(occluded.Get(), nullptr, 0);
+        cast(constants);
+        context->OMSetRenderTargets(1, light.color.GetAddressOf(), nullptr);
+        fullscreen(screen, lighting);
+        viewport(outputWidth, outputHeight);
+        context->OMSetRenderTargets(1, image.color.GetAddressOf(), nullptr);
+        context->PSSetShaderResources(3, 1, light.srv.GetAddressOf());
+        context->PSSetShaderResources(4, 1, veil.srv.GetAddressOf());
+        fullscreen(screen, post);
+        if (counters) {
+            counters->draws += 2;
+            counters->triangles += 2;
+        }
+        if (ink && !wireframe && debug != m3d::DebugView::Depth && debug != m3d::DebugView::Normals)
+            marks(ink->batch);
+        context->OMSetRenderTargets(0, nullptr, nullptr);
+        if (gpuTimer) {
+            gpuTimer->end(context.Get());
+            auto before = m3d::Performance::Clock::now();
+            readback.capture(context.Get(), image);
+            counters->readback = m3d::Performance::elapsed(before);
+            counters->gpu = gpuTimer->milliseconds(context.Get());
+            counters = nullptr;
+        } else
+            readback.capture(context.Get(), image);
     }
 };

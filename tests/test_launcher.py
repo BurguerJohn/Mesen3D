@@ -7,8 +7,9 @@ import unittest
 from unittest.mock import patch
 import zipfile
 
-from launcher.app import ROOT, configuration, parser, replay
-from launcher.catalog import catalog, select
+from launcher.app import configuration, launch, parser, replay
+from launcher.catalog import Library, catalog, select
+from launcher.runtime import LaunchOptions, Player, Session
 
 
 class Cartridges(unittest.TestCase):
@@ -45,6 +46,20 @@ class Cartridges(unittest.TestCase):
         self.assertIsNone(select(self.root, wrong)[1])
         with self.assertRaisesRegex(ValueError, "No matching"):
             select(self.root, wrong, "intro")
+
+    def test_private_demos_are_optional(self):
+        self.manifest["states"] = []
+        self.save()
+        rom = self.folder / "game.sfc"
+        rom.write_bytes(self.data)
+        self.assertEqual(select(self.root)[1].states, ())
+        state = self.root / "work/test/demos/states/intro.mss"
+        state.parent.mkdir(parents=True)
+        state.write_bytes(b"demo")
+        _, pack = select(self.root, scene="intro")
+        env = configuration(self.root, rom, pack, parser().parse_args(["--scene", "intro"]))
+        self.assertEqual(Path(env["M3D_START_STATE"]), state.resolve())
+        self.assertNotIn("M3D_START_STATE", configuration(self.root, rom, pack, parser().parse_args([])))
 
     def test_second_pack_and_duplicate_hash(self):
         second = self.root / "packs/second"
@@ -110,3 +125,56 @@ class Cartridges(unittest.TestCase):
                 out.writestr(name, "invalid")
         with self.assertRaisesRegex(ValueError, "does not match"):
             replay(path, rom)
+
+    def test_pack_selector_is_independent_of_filename(self):
+        rom = self.folder / "renamed.sfc"
+        rom.write_bytes(self.data)
+        (self.folder / "other.sfc").write_bytes(b"other game")
+        game = Library(self.root).select(pack_id="test")
+        self.assertEqual(game.path, rom)
+        self.assertEqual(game.id, "test")
+        options = parser().parse_args(["--pack", "test", "--check"])
+        with patch("builtins.print"):
+            self.assertEqual(launch(self.root, options), 0)
+        self.assertFalse((self.root / "player").exists())
+        with self.assertRaisesRegex(ValueError, "matching ROM"):
+            Library(self.root).select(self.folder / "other.sfc", pack_id="test")
+
+    def test_local_state_with_spaces_does_not_break_the_catalog(self):
+        folder = self.root / "work/test/demos/states"
+        folder.mkdir(parents=True)
+        (folder / "Slot 2.mss").touch()
+        (folder / "valid_name.mss").touch()
+        self.assertEqual(next(iter(catalog(self.root / "packs").values())).states,
+                         ("intro", "valid_name"))
+
+    def test_manifest_arrays_and_case_collisions(self):
+        for invalid in ({"states": "intro"}, {"assets": ["X.bin", "x.bin"]}, {"pixel": 1},
+                        {"assets": ["../bad.bin"]}, {"victory": 7}, {"states": ["a", "a"]}):
+            with self.subTest(invalid=invalid), self.assertRaises(ValueError):
+                (self.pack / "pack.json").write_text(json.dumps(dict(self.manifest, **invalid)))
+                catalog(self.root / "packs")
+
+    def test_player_preserves_settings_and_prepares_only_this_save_root(self):
+        (self.folder / "game.sfc").write_bytes(self.data)
+        game = Library(self.root).select()
+        player = Player(self.root)
+        player.folder.mkdir()
+        settings = player.folder / "settings.json"
+        settings.write_bytes(b"personal")
+        session = Session(self.root, game, LaunchOptions())
+        player.prepare(session.environment())
+        self.assertEqual(settings.read_bytes(), b"personal")
+        data = player.folder / "data" / game.sha256
+        self.assertTrue((data / "Saves").is_dir())
+        self.assertTrue((data / "SaveStates").is_dir())
+
+    def test_user_selected_state_does_not_require_a_named_scene(self):
+        state = self.root / "Slot 3.mss"
+        state.write_bytes(b"state")
+        (self.folder / "game.sfc").write_bytes(self.data)
+        game = Library(self.root).select()
+        args = LaunchOptions(state=state, original=True)
+        env = Session(self.root, game, args).environment()
+        self.assertEqual(Path(env["M3D_START_STATE"]), state)
+        self.assertNotIn("M3D_RENDERER", env)

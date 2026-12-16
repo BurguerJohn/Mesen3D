@@ -3,9 +3,13 @@
 !/.gitignore
 !/.gitattributes
 !/README.md
+/LISTA.md
+!/.clang-format
+!/sdk/
 !/LICENSE
 !/CONTRIBUTING.md
 !/play.cmd
+!/studio.cmd
 !/launch.py
 !/launcher/
 !/tests/
@@ -36,6 +40,12 @@
 *.mmo
 *.mp4
 *.blend*
+*.glb
+*.fbx
+!/packs/*/blender/models_src/*.blend
+!/packs/*/blender/models_src/*.glb
+!/packs/*/blender/models_src/*.fbx
+/packs/*/blender/models_src/*.blend[0-9]*
 *.take
 *.pcm
 *.log
@@ -68,6 +78,6 @@ settings.json
 !/engine/External/DiligentCore/License.txt
 !/engine/External/DiligentCore/ThirdParty/*/[Ll][Ii][Cc][Ee][Nn][Ss][Ee].*
 !/engine/External/DiligentCoreRuntime/GraphicsEngineD3D11_64r.dll
-!/packs/chrono-trigger-us/states/*.mss
-!/packs/chrono-trigger-us/replays/*.mmo
+/packs/*/states/
+/packs/*/replays/
 !/packs/chrono-trigger-us/videos/gato-victory.mp4

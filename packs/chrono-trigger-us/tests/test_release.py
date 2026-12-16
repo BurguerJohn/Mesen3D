@@ -13,13 +13,24 @@ def check_release(archive, cartridge):
     with tempfile.TemporaryDirectory(prefix="Mesen3D QA ") as folder:
         root = Path(folder)
         with zipfile.ZipFile(archive) as bundle:
-            excluded = (".sfc", ".smc", ".sav", ".srm", ".bat", ".cmd", ".zip", ".pdb", "settings.json")
+            excluded = (".mss", ".mmo", ".sfc", ".smc", ".sav", ".srm", ".bat", ".cmd", ".zip", ".pdb", "settings.json")
             assert not any(n.lower().endswith(excluded) for n in bundle.namelist())
             bundle.extractall(root)
         rom = root / "roms/Renamed cartridge.smc"
         shutil.copyfile(cartridge, rom)
         player = root / "player"
         env = dict(os.environ, DOTNET_MULTILEVEL_LOOKUP="0", DOTNET_ROOT=str(root / "unused"))
+        pack = root / "packs/chrono-trigger-us"
+        assert (pack / "videos/gato-victory.mp4").stat().st_size > 0
+        subprocess.run([root / "Mesen3D.exe", "--rom", rom, "--check"],
+                       cwd=root, env=env, check=True, timeout=55)
+        print("Clean package passed", flush=True)
+        demos = Path(__file__).resolve().parents[3] / "work/chrono-trigger-us/demos"
+        if not all((demos / f).is_file() for f in ("states/battle.mss", "states/awakening.mss",
+                                                    "replays/fair.mmo", "replays/tour.mmo")):
+            print("Private demo fixtures unavailable, skipping playback")
+            return
+        shutil.copytree(demos, root / "work/chrono-trigger-us/demos")
         for scene in ("battle", "fair", "awakening"):
             subprocess.run([root / "Mesen3D.exe", "--scene", scene, "--verify-video"],
                            cwd=root, env=env, check=True, timeout=55)
@@ -31,16 +42,15 @@ def check_release(archive, cartridge):
                 assert (player / "display-tour.txt").read_text() == "True,False,False"
             print(scene, "passed", flush=True)
 
-        pack = root / "packs/chrono-trigger-us"
         movie = root / "test.mmo"
         # Use a real battle state and press A for four frames out of ten.
         inputs = ["|.." + "|" + ("A" if 80 <= i < 3480 and i % 10 < 4 else ".") + "." * 11
                   for i in range(3660)]
-        with zipfile.ZipFile(pack / "replays/tour.mmo") as template, zipfile.ZipFile(movie, "w") as out:
+        with zipfile.ZipFile(demos / "replays/tour.mmo") as template, zipfile.ZipFile(movie, "w") as out:
             out.writestr("Input.txt", "\n".join(inputs) + "\n")
             out.writestr("GameSettings.txt", template.read("GameSettings.txt"))
             out.writestr("MovieInfo.txt", "Author QA\nDescription\nGato")
-            out.write(pack / "states/battle.mss", "SaveState.mss")
+            out.write(demos / "states/battle.mss", "SaveState.mss")
         env.update(M3D_ASSET_ROOT=str(pack), M3D_RENDERER=pack.name, M3D_DIORAMA="1", M3D_VIEW="0", M3D_SS="1",
                    M3D_VICTORY_VIDEO=str(pack / "videos/gato-victory.mp4"),
                    M3D_MOVIE=str(movie), M3D_DISPLAY_CHECK="4")
